@@ -1,0 +1,120 @@
+import Cocoa
+import Carbon
+import ApplicationServices
+
+if CommandLine.arguments.contains("--apply-icon") {
+    guard let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+          let image = NSImage(contentsOf: url),
+          NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath, options: []) else { exit(1) }
+    exit(0)
+}
+
+// Observe events only; never suppress or synthesize keystrokes.
+struct TapState {
+    var candidate: CGKeyCode? = nil
+    var began: UInt64 = 0
+    mutating func reset() { candidate = nil }
+    mutating func handle(_ type: CGEventType, code: CGKeyCode, flags: CGEventFlags, time: UInt64) -> String? {
+        if type != .flagsChanged { reset(); return nil }
+        guard code == 54 || code == 55 else { reset(); return nil }
+        let own: UInt64 = code == 55 ? 0x8 : 0x10 // NX_DEVICELCMDKEYMASK / NX_DEVICERCMDKEYMASK
+        let other: UInt64 = code == 55 ? 0x10 : 0x8
+        if flags.rawValue & own != 0 {
+            let conflicting: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskSecondaryFn]
+            if flags.rawValue & other == 0 && flags.intersection(conflicting).isEmpty {
+                candidate = code; began = time
+            } else { reset() }
+            return nil
+        }
+        defer { reset() }
+        guard candidate == code, time >= began, time - began <= 1_000_000_000 else { return nil }
+        return code == 55 ? "en" : "ru"
+    }
+}
+
+func sources() -> [TISInputSource] {
+    TISCreateInputSourceList(nil, false).takeRetainedValue() as! [TISInputSource]
+}
+func stringProperty(_ source: TISInputSource, _ key: CFString) -> String? {
+    guard let p = TISGetInputSourceProperty(source, key) else { return nil }
+    return Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
+}
+func languages(_ source: TISInputSource) -> [String] {
+    guard let p = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages) else { return [] }
+    return Unmanaged<CFArray>.fromOpaque(p).takeUnretainedValue() as? [String] ?? []
+}
+func selectable(_ source: TISInputSource) -> Bool {
+    guard stringProperty(source, kTISPropertyInputSourceCategory) == (kTISCategoryKeyboardInputSource as String) else { return false }
+    guard let p = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable) else { return false }
+    return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(p).takeUnretainedValue())
+}
+func choose(_ language: String) {
+    let available = sources().filter { selectable($0) && languages($0).contains(where: { $0 == language || $0.hasPrefix(language + "-") }) }
+    let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+    if languages(current).contains(where: { $0 == language || $0.hasPrefix(language + "-") }) { return }
+    guard let target = available.first else { NSLog("CMD En-Ru: no enabled source for %@", language); return }
+    let status = TISSelectInputSource(target)
+    if status != noErr { NSLog("CMD En-Ru: selection failed: %d", status) }
+}
+
+if CommandLine.arguments.contains("--list") {
+    for source in sources() where selectable(source) {
+        print("\(stringProperty(source, kTISPropertyInputSourceID) ?? "?")\t\(languages(source).joined(separator: ","))")
+    }
+    exit(0)
+}
+if CommandLine.arguments.contains("--self-test") {
+    func check(_ condition: Bool) { if !condition { fatalError("Self-test failed") } }
+    var s = TapState()
+    check(s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0) == nil)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == "en")
+    _ = s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100010), time: 0)
+    check(s.handle(.flagsChanged, code: 54, flags: [], time: 100) == "ru")
+    _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
+    _ = s.handle(.keyDown, code: 8, flags: .maskCommand, time: 20)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
+    _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 2_000_000_000) == nil)
+    _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
+    _ = s.handle(.leftMouseDown, code: 0, flags: .maskCommand, time: 20)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
+    _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
+    _ = s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100018), time: 20)
+    check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
+    print("All gesture tests passed")
+    exit(0)
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+var state = TapState()
+var eventTap: CFMachPort?
+let caretIndicator = CaretIndicator()
+let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
+let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+func startEventTap() {
+    guard eventTap == nil else { return }
+    eventTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, _ in
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        state.reset()
+        if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+    } else if let language = state.handle(type, code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags, time: event.timestamp) {
+        DispatchQueue.main.async { if !AppControls.shared.paused { choose(language); AppControls.shared.refreshLanguage() } }
+    }
+    DispatchQueue.main.async { caretIndicator.interaction() }
+    return Unmanaged.passUnretained(event)
+}, userInfo: nil)
+guard let tap = eventTap else { return }
+CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
+CGEvent.tapEnable(tap: tap, enable: true)
+}
+AppControls.shared.retryTap = startEventTap
+AppControls.shared.start()
+startEventTap()
+if CommandLine.arguments.contains("--setup") || eventTap == nil { AppControls.shared.showSettings() }
+caretIndicator.start()
+if CommandLine.arguments.contains("--about") {
+    DispatchQueue.main.async { AppControls.shared.about() }
+}
+app.run()
