@@ -22,6 +22,10 @@ The app does not record keystrokes or read the text being entered. Accessibility
 
 Some editors do not expose caret coordinates: the indicator may be unavailable or follow with a delay. Secure Input may prevent switching and indicator updates. The app does not recolor the system caret.
 
+### Drag-and-drop installation
+
+Open the DMG from Releases and drag **CMD En-Ru.app** onto **Applications**. Quit the running app before replacing it. Then launch the copy in Applications and enable Input Monitoring and Accessibility if requested.
+
 ### Build
 
 Requires macOS and Xcode Command Line Tools. From the repository root:
@@ -86,6 +90,10 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 
 Некоторые редакторы не сообщают координаты курсора; в них точка может отсутствовать или перемещаться с задержкой. При Secure Input переключение и индикатор могут быть недоступны. Цвет системного текстового курсора приложение не меняет.
 
+### Установка перетаскиванием
+
+Откройте DMG из Releases и перетащите **CMD En-Ru.app** на **Applications**. Перед заменой завершите работающее приложение. Запустите копию из Applications и при необходимости включите Input Monitoring и Accessibility.
+
 ### Сборка
 
 Нужны macOS и Xcode Command Line Tools. Из корня репозитория выполните:
@@ -127,3 +135,13 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ### Автор
 
 Dima Arkatov / Дима Аркатов · [dima@arkatov.com](mailto:dima@arkatov.com)
+
+## DMG packaging / Сборка DMG
+
+```sh
+./build-dmg.sh
+```
+
+Creates `dist/CMD-En-Ru-v{version}-macOS-arm64.dmg` with a Finder background and Applications shortcut. Build-only Python tools are pinned in `packaging/requirements.txt` and installed into the isolated `.local/dmg-tools` environment. They are not bundled with the app.
+
+Создаёт DMG с фоном Finder и ссылкой на Applications. Python-инструменты используются только при сборке образа, устанавливаются в изолированное `.local/dmg-tools` и не входят в приложение. Образ сохраняется в `dist/`, временные копии — только во временной папке системы и удаляются после сборки.

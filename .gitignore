@@ -14,3 +14,7 @@ Assets/AppIcon.iconset/
 *.pfx
 *.zip
 *.bundle
+
+# Generated disk images.
+dist/
+*.dmg
