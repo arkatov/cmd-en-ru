@@ -18,3 +18,7 @@ Assets/AppIcon.iconset/
 # Generated disk images.
 dist/
 *.dmg
+
+# Swift and native inference build caches.
+.build/
+.swiftpm/
