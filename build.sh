@@ -13,7 +13,7 @@ icon=app/'Icon\r'
 if icon.exists(): icon.unlink()
 subprocess.run(['xattr', '-d', 'com.apple.FinderInfo', str(app)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 PY
-swiftc main.swift CaretIndicator.swift AppControls.swift DMGInstall.swift -O -o "$app/Contents/MacOS/CMD En-Ru" -module-cache-path "${TMPDIR:-/tmp}/cmd-en-ru-module-cache"
+swiftc main.swift CaretIndicator.swift AppControls.swift -O -o "$app/Contents/MacOS/CMD En-Ru" -module-cache-path "${TMPDIR:-/tmp}/cmd-en-ru-module-cache"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" Assets/AppIcon.png --out "Assets/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))

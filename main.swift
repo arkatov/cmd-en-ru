@@ -82,18 +82,12 @@ if CommandLine.arguments.contains("--self-test") {
     _ = s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100018), time: 20)
     check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
-    try! DMGInstall.selfTest()
     print("All gesture tests passed")
     exit(0)
 }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-if DMGInstall.shouldOffer {
-    DispatchQueue.main.async { _ = DMGInstall.offerIfNeeded(); NSApp.terminate(nil) }
-    app.run()
-    exit(0)
-}
 var state = TapState()
 var eventTap: CFMachPort?
 let caretIndicator = CaretIndicator()

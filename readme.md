@@ -24,7 +24,7 @@ Some editors do not expose caret coordinates: the indicator may be unavailable o
 
 ### Drag-and-drop installation
 
-Open the DMG from Releases, double-click **CMD En-Ru.app**, and choose **Install / Update**. The installed copy closes and the new version opens automatically. Alternatively, quit the running app and drag it onto Applications. Enable Input Monitoring and Accessibility if requested.
+Open the DMG from Releases and drag **CMD En-Ru.app** onto **Applications**. Quit the running app before replacing it. Then launch the copy in Applications and enable Input Monitoring and Accessibility if requested.
 
 ### Build
 
@@ -57,10 +57,6 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Versions
-
-#### v1.2
-
-Launch the app from the DMG and choose Install / Update to close the installed copy, replace it, and reopen it. Settings are preserved; failed replacements restore the previous copy. Applications must be writable. Drag-and-drop remains available.
 
 #### v1.1
 Updates archive and unregister legacy temporary `.app` backups so they cannot replace the application's name in Accessibility. Only the primary app bundle remains; backup copies are ZIP archives.
@@ -96,7 +92,7 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 
 ### Установка перетаскиванием
 
-Откройте DMG из Releases, запустите **CMD En-Ru.app** двойным нажатием и выберите **Установить / Обновить**. Прежняя копия закроется, новая откроется автоматически. Либо завершите работающую программу и перетащите её на Applications. При необходимости включите Input Monitoring и Accessibility.
+Откройте DMG из Releases и перетащите **CMD En-Ru.app** на **Applications**. Перед заменой завершите работающее приложение. Запустите копию из Applications и при необходимости включите Input Monitoring и Accessibility.
 
 ### Сборка
 
@@ -129,10 +125,6 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
-
-#### v1.2
-
-Запустите приложение из DMG и нажмите Install / Update: установленная копия завершится, обновится и откроется снова. Настройки сохраняются; при ошибке замены восстанавливается прежняя копия. Нужна запись в Applications. Перетаскивание также доступно.
 
 #### v1.1
 При обновлении старые временные резервные `.app` сохраняются в ZIP и удаляются из регистрации macOS, чтобы не подменять имя приложения в Accessibility. Остаётся только основной пакет приложения.
