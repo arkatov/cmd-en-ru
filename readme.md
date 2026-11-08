@@ -54,12 +54,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
-#### 1.1
-
+#### v1.1
 Updates archive and unregister legacy temporary `.app` backups so they cannot replace the application's name in Accessibility. Only the primary app bundle remains; backup copies are ZIP archives.
 
-#### 1.0
-
+#### v1.0
 Initial public release: Command-key EN/RU switching, a configurable language indicator, a bilingual interface, menu bar controls, and settings.
 
 ### Author
@@ -120,12 +118,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Версии
 
-#### 1.1
-
+#### v1.1
 При обновлении старые временные резервные `.app` сохраняются в ZIP и удаляются из регистрации macOS, чтобы не подменять имя приложения в Accessibility. Остаётся только основной пакет приложения.
 
-#### 1.0
-
+#### v1.0
 Первый публичный выпуск: переключение EN/RU клавишами Command, настраиваемый индикатор языка, двуязычный интерфейс, меню и настройки.
 
 ### Автор
