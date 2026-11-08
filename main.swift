@@ -1,4 +1,6 @@
 import Cocoa
+import WhisperKit
+import Darwin
 import Carbon
 import ApplicationServices
 
@@ -82,12 +84,47 @@ if CommandLine.arguments.contains("--self-test") {
     _ = s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100018), time: 20)
     check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
+    runDictationTests()
     print("All gesture tests passed")
     exit(0)
 }
 
+// Explicit developer checks: synthetic files/text only, never capture the mic.
+if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), CommandLine.arguments.count > index + 1 {
+    let path = CommandLine.arguments[index + 1]
+    Task { @MainActor in
+        do {
+            let samples = try AudioProcessor.loadAudioAsFloatArray(fromPath: path)
+            let start = Date()
+            let (text, language) = try await SpeechEngine().transcribe(samples, language: nil)
+            print("Language: \(language) · \(String(format: "%.2f", Date().timeIntervalSince(start)))s\n\(text)")
+            exit(0)
+        } catch { print(error.localizedDescription); exit(1) }
+    }
+    RunLoop.main.run(); exit(1)
+}
+if let index = CommandLine.arguments.firstIndex(of: "--correct-text"), CommandLine.arguments.count > index + 1 {
+    let text = CommandLine.arguments[index + 1]
+    Task { @MainActor in
+        do { print(try await LocalEditor().correct(text, vocabulary: "")); exit(0) }
+        catch { print(error.localizedDescription); exit(1) }
+    }
+    RunLoop.main.run(); exit(1)
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+// One utility instance across project/Applications copies. Never rename bundles.
+let lockFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("CMD En-Ru")
+try FileManager.default.createDirectory(at: lockFolder, withIntermediateDirectories: true)
+let instanceLock = Darwin.open(lockFolder.appendingPathComponent("instance.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+guard instanceLock >= 0 else { fatalError("Cannot create application instance lock") }
+if flock(instanceLock, LOCK_EX | LOCK_NB) != 0 {
+    NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "local.cmdlayout.app")
+        .first(where: { $0.processIdentifier != getpid() })?.activate()
+    exit(0)
+}
+
 var state = TapState()
 var eventTap: CFMachPort?
 let caretIndicator = CaretIndicator()
@@ -111,6 +148,11 @@ CGEvent.tapEnable(tap: tap, enable: true)
 }
 AppControls.shared.retryTap = startEventTap
 AppControls.shared.start()
+MainActor.assumeIsolated {
+    DictationController.shared.showSettings = { AppControls.shared.showDictation() }
+    DictationController.shared.start()
+    DictationKeys.shared.start()
+}
 startEventTap()
 if CommandLine.arguments.contains("--setup") || eventTap == nil { AppControls.shared.showSettings() }
 caretIndicator.start()

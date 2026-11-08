@@ -13,7 +13,12 @@ icon=app/'Icon\r'
 if icon.exists(): icon.unlink()
 subprocess.run(['xattr', '-d', 'com.apple.FinderInfo', str(app)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 PY
-swiftc main.swift CaretIndicator.swift AppControls.swift -O -o "$app/Contents/MacOS/CMD En-Ru" -module-cache-path "${TMPDIR:-/tmp}/cmd-en-ru-module-cache"
+./build-native.sh
+swift build -c release --disable-automatic-resolution
+cp .build/release/CMDEnRu "$app/Contents/MacOS/CMD En-Ru"
+cp .local/llama-build/bin/llama-completion "$app/Contents/MacOS/local-editor"
+cp Resources/Models.json Resources/ThirdPartyNotices.txt "$app/Contents/Resources/"
+codesign --force --sign - "$app/Contents/MacOS/local-editor"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" Assets/AppIcon.png --out "Assets/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))

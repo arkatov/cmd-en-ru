@@ -1,0 +1,42 @@
+import Foundation
+import CoreGraphics
+
+func runDictationTests() {
+    func check(_ condition: @autoclosure () -> Bool, _ label: String) { precondition(condition(), "Dictation: " + label) }
+    var keys = FnGesture()
+    let fn = CGEventFlags.maskSecondaryFn
+    check(keys.handle(.flagsChanged, code: 63, flags: fn, busy: false, enabled: true).0 == .down, "Fn down")
+    check(keys.handle(.flagsChanged, code: 63, flags: [], busy: true, enabled: true).0 == .up, "Fn release")
+    _ = keys.handle(.flagsChanged, code: 63, flags: fn, busy: false, enabled: true)
+    let space = keys.handle(.keyDown, code: 49, flags: fn, busy: false, enabled: true)
+    check(space.0 == .toggle && space.1, "Fn Space consumed")
+    check(keys.handle(.keyDown, code: 49, flags: fn, busy: true, enabled: true, repeatKey: true).0 == nil, "repeat not toggled")
+    check(keys.handle(.keyUp, code: 49, flags: [], busy: true, enabled: true).1, "Space release consumed")
+    check(keys.handle(.keyDown, code: 53, flags: [], busy: true, enabled: true).0 == .cancel, "Escape cancels")
+    check(!keys.handle(.keyDown, code: 53, flags: [], busy: false, enabled: true).1, "idle Escape preserved")
+    keys = FnGesture()
+    check(keys.handle(.keyDown, code: 9, flags: [.maskCommand, .maskControl], busy: false, enabled: true).0 == .paste, "paste shortcut")
+    check(keys.handle(.keyDown, code: 9, flags: .maskCommand, busy: false, enabled: true).0 == nil, "ordinary paste preserved")
+    check(keys.handle(.flagsChanged, code: 63, flags: fn, busy: false, enabled: false).0 == nil, "disabled Fn preserved")
+    check(TextSafety.corrected("", original: "Привет") == "Привет", "empty result rejected")
+    check(TextSafety.corrected("Стоимость 100 рублей.", original: "Стоимость 10 рублей") == "Стоимость 10 рублей", "number changes rejected")
+    check(TextSafety.corrected("Цена 3,5 рубля.", original: "цена 3,5 рубля") == "Цена 3,5 рубля.", "decimal preserved")
+    check(TextSafety.corrected("<think>reason</think>answer", original: "Привет") == "Привет", "reasoning rejected")
+    check(TextSafety.chat("Привет, как дела.") == "привет, как дела", "chat lowercase and final period")
+    check(TextSafety.chat("Как дела?") == "как дела?", "question retained")
+    check(TextSafety.chat("Подожди...") == "подожди...", "ellipsis retained")
+    check(TextSafety.chat("Цена 3,5.") == "цена 3,5", "chat decimal retained")
+    check(TextSafety.chat("") == "", "empty chat")
+    check(TextSafety.useChat(mode: "auto", bundleID: "ru.keepcoder.Telegram"), "Telegram auto")
+    check(!TextSafety.useChat(mode: "auto", bundleID: "com.apple.TextEdit"), "ordinary editor unchanged")
+    check(!TextSafety.useChat(mode: "off", bundleID: "ru.keepcoder.Telegram"), "chat disabled")
+    check(TextSafety.corrected("Конечно! Вот ответ на ваш вопрос.", original: "Я не переводил деньги.") == "Я не переводил деньги.", "large rewrite rejected")
+    check(TextSafety.corrected("Привет, Дима!", original: "превет дима") == "Привет, Дима!", "spelling and punctuation allowed")
+    check(TextSafety.chat("Напиши мне на dima@example.com.") == "напиши мне на dima@example.com.", "email preserved with lowercase start")
+    keys = FnGesture()
+    check(keys.handle(.flagsChanged, code: 123, flags: fn, busy: false, enabled: true).0 == nil, "navigation flags do not start recording")
+    check(!AudioGate.hasSpeech(Array(repeating: 0, count: 16000)), "silence not transcribed")
+    check(!AudioGate.hasSpeech(Array(repeating: 0.5, count: 1000)), "short tap not transcribed")
+    check(AudioGate.hasSpeech(Array(repeating: 0.05, count: 8000)), "audible input accepted")
+    print("All dictation safety and gesture tests passed")
+}

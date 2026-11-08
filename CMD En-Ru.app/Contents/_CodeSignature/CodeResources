@@ -20,9 +20,26 @@
 		<data>
 		yZUIbEzW/Dyr0lUU0LVbFilCIPQ=
 		</data>
+		<key>Resources/Models.json</key>
+		<data>
+		USQiAllHA/LMKiglTcvYYQFOgPk=
+		</data>
+		<key>Resources/ThirdPartyNotices.txt</key>
+		<data>
+		hllGxSJRZMoQQYpQ6vJg9sZphX4=
+		</data>
 	</dict>
 	<key>files2</key>
 	<dict>
+		<key>MacOS/local-editor</key>
+		<dict>
+			<key>cdhash</key>
+			<data>
+			toHlf8DTiO5ghCuabfUfLfWXTN4=
+			</data>
+			<key>requirement</key>
+			<string>cdhash H"b681e57fc0d388ee60842b9a6df51f2df5974cde"</string>
+		</dict>
 		<key>Resources/AppIcon.icns</key>
 		<dict>
 			<key>hash2</key>
@@ -49,6 +66,20 @@
 			<key>hash2</key>
 			<data>
 			4b2P53U9Vz/BEO0JHuNsVC6qfX7wyu0SYDkBiczCZQs=
+			</data>
+		</dict>
+		<key>Resources/Models.json</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			EU26SFzZbnCzM+K/U8TX2w9orvcUx+UGi6MNLcMnans=
+			</data>
+		</dict>
+		<key>Resources/ThirdPartyNotices.txt</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			RZQzXY7hFkawt/W9dg2ILDeOwyAEiMOkyicUnEoO+GE=
 			</data>
 		</dict>
 	</dict>
