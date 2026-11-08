@@ -33,5 +33,17 @@ rm -rf "$destination"
 ditto "$app" "$destination"
 codesign --verify "$destination"
 python3 verify-copy.py "$app" "$destination"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$destination"
+# Retire legacy renamed bundles: their bundle ID can steal the Accessibility label.
+# Keep recoverable ZIP backups, never additional registered application bundles.
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+for previous in /Applications/.CMD-En-Ru-stage.*-previous.app; do
+    [ -d "$previous" ] && [ ! -L "$previous" ] || continue
+    archive="${previous%.app}.zip"
+    if [ -e "$archive" ]; then archive="${previous%.app}-$(date +%Y%m%d-%H%M%S).zip"; fi
+    ditto -c -k --sequesterRsrc --keepParent "$previous" "$archive"
+    unzip -tq "$archive" >/dev/null
+    "$lsregister" -u "$previous" || true
+    rm -rf "$previous"
+done
+"$lsregister" -f "$destination"
 open "$destination" --args --setup
