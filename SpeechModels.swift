@@ -15,12 +15,26 @@ enum DictationError: LocalizedError {
 }
 
 // Only these compiled-in manifest entries can be downloaded. No user-provided URLs.
+enum ModelKind: String, Identifiable { case speech, editor; var id: String { rawValue } }
+enum ModelActivity: Equatable { case unloaded, loading, ready, processing, failed(String) }
+enum DictationVocabulary {
+    static let examples = "Дима Аркатов\nDima Arkatov\nCMD En-Ru\nWhisper\nGitHub\nmacOS\nTelegram\nSwiftUI\nFigma"
+    static func initial(_ saved: String?) -> String { saved ?? examples }
+}
+
 @MainActor final class SpeechModels: ObservableObject {
     static let shared = SpeechModels()
     @Published var progress = 0.0
     @Published var downloading = false
     @Published var error = ""
     @Published var ready = false
+    @Published private(set) var speechActivity: ModelActivity = .unloaded
+    @Published private(set) var editorActivity: ModelActivity = .unloaded
+    func setActivity(_ state: ModelActivity, for kind: ModelKind) {
+        switch kind { case .speech: speechActivity = state; case .editor: editorActivity = state }
+    }
+    func activity(for kind: ModelKind) -> ModelActivity { kind == .speech ? speechActivity : editorActivity }
+
     private var task: Task<Void, Never>?
     let root: URL
     let files: [ModelFile]

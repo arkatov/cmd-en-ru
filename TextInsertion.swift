@@ -12,6 +12,7 @@ struct InsertionTarget {
     let range: CFTypeRef?
 
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        AXUIElementSetMessagingTimeout(element, 0.03)
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
@@ -20,16 +21,17 @@ struct InsertionTarget {
         return (value as! AXUIElement)
     }
     @MainActor static func capture() -> InsertionTarget? {
-        guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+        guard !IsSecureEventInputEnabled(), DictationController.shared.accessibilityGranted, let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != getpid() else { return nil }
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(appElement, 0.25)
+        AXUIElementSetMessagingTimeout(appElement, 0.03)
         let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.25)
+        AXUIElementSetMessagingTimeout(system, 0.03)
         // The system-wide broker can resolve WebKit's remote focused element.
         let candidates = [axElement(attribute(system, kAXFocusedUIElementAttribute)),
                           axElement(attribute(appElement, kAXFocusedUIElementAttribute))].compactMap { $0 }
         guard let element = candidates.first(where: allowed) else { return nil }
+        AXUIElementSetMessagingTimeout(element, 0.03)
         return InsertionTarget(pid: app.processIdentifier, bundleID: app.bundleIdentifier ?? "", element: element,
             window: axElement(attribute(appElement, kAXFocusedWindowAttribute)),
             range: attribute(element, kAXSelectedTextRangeAttribute))
@@ -114,7 +116,7 @@ struct PasteboardSnapshot {
         guard let (snapshot,count,job) = pending else { return }
         pending = nil; job.cancel(); snapshot.restore(.general, ifChangeCount: count)
     }
-    static func insert(_ text: String, into target: InsertionTarget) -> Bool {
+    static func insert(_ text: String, into target: InsertionTarget, expectedSelection: String? = nil) -> Bool {
         restorePending()
         let board = NSPasteboard.general
         guard let snapshot = PasteboardSnapshot(board), target.stillFocused(),
@@ -126,6 +128,9 @@ struct PasteboardSnapshot {
         guard board.writeObjects([item]) else { snapshot.restore(board, ifChangeCount: board.changeCount); return false }
         let count = board.changeCount
         guard target.stillFocused() else { snapshot.restore(board, ifChangeCount: count); return false }
+        if let expectedSelection, InsertionTarget.attribute(target.element, kAXSelectedTextAttribute) as? String != expectedSelection {
+            snapshot.restore(board, ifChangeCount: count); return false
+        }
         down.flags = .maskCommand; up.flags = .maskCommand
         down.postToPid(target.pid); up.postToPid(target.pid)
         let job = DispatchWorkItem { MainActor.assumeIsolated { restorePending() } }

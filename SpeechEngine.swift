@@ -16,9 +16,16 @@ actor SpeechEngine {
         let options = DecodingOptions(language: language, temperatureFallbackCount: 2,
             usePrefillPrompt: true, detectLanguage: language == nil, skipSpecialTokens: true,
             withoutTimestamps: true, suppressBlank: true, chunkingStrategy: .vad)
-        let results = try await whisper!.transcribe(audioArray: samples, decodeOptions: options)
-        try Task.checkCancellation()
-        return (results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines), results.first?.language ?? "ru")
+        await SpeechModels.shared.setActivity(.processing, for: .speech)
+        do {
+            let results = try await whisper!.transcribe(audioArray: samples, decodeOptions: options)
+            try Task.checkCancellation()
+            await SpeechModels.shared.setActivity(.ready, for: .speech)
+            return (results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines), results.first?.language ?? "ru")
+        } catch {
+            await SpeechModels.shared.setActivity(error is CancellationError ? .ready : .failed(error.localizedDescription), for: .speech)
+            throw error
+        }
     }
     // Overlap model verification/loading with recording instead of waiting for
     // release of Fn. The same serial gate prevents duplicate concurrent loads.
@@ -29,13 +36,21 @@ actor SpeechEngine {
         try await load()
     }
     private func load() async throws {
-        if !verified { try await SpeechModels.shared.verify(); verified = true }
-        if whisper == nil {
+        guard whisper == nil else { return }
+        await SpeechModels.shared.setActivity(.loading, for: .speech)
+        do {
+            if !verified { try await SpeechModels.shared.verify(); verified = true }
             let path = await SpeechModels.shared.whisper.path
             whisper = try await WhisperKit(modelFolder: path, verbose: false, logLevel: .none, prewarm: false, load: true, download: false)
+            await SpeechModels.shared.setActivity(.ready, for: .speech)
+        } catch {
+            await SpeechModels.shared.setActivity(error is CancellationError ? .unloaded : .failed(error.localizedDescription), for: .speech)
+            throw error
         }
     }
-    func unload() { if !inUse { whisper = nil; verified = false } }
+    func unload() async {
+        if !inUse { whisper = nil; verified = false; await SpeechModels.shared.setActivity(.unloaded, for: .speech) }
+    }
 }
 
 // A short-lived offline child process keeps the editor's memory out of the utility
@@ -50,10 +65,19 @@ final class LocalEditor: @unchecked Sendable {
     }
     func correct(_ text: String, vocabulary: String) async throws -> String {
         let model = await SpeechModels.shared.editor.path
-        return try await withTaskCancellationHandler(operation: {
-            try await Task.detached(priority: .userInitiated) { try self.run(text, vocabulary: vocabulary, model: model) }.value
-        }, onCancel: { self.cancel() })
+        await SpeechModels.shared.setActivity(.processing, for: .editor)
+        do {
+            let corrected = try await withTaskCancellationHandler(operation: {
+                try await Task.detached(priority: .userInitiated) { try self.run(text, vocabulary: vocabulary, model: model) }.value
+            }, onCancel: { self.cancel() })
+            await SpeechModels.shared.setActivity(.unloaded, for: .editor)
+            return corrected
+        } catch {
+            await SpeechModels.shared.setActivity(error is CancellationError ? .unloaded : .failed(error.localizedDescription), for: .editor)
+            throw error
+        }
     }
+
     private func run(_ text: String, vocabulary: String, model: String) throws -> String {
         guard let executable = Bundle.main.url(forAuxiliaryExecutable: "local-editor") else {
             throw DictationError.message("Local editor missing / Локальный редактор отсутствует")

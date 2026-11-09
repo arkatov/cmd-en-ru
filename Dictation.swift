@@ -67,6 +67,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
     static let shared = DictationController()
     @Published var accessibilityGranted = false
     @Published var inputGranted = false
+    @Published var inputHookFault = false
     @Published var microphoneGranted = false
     @Published var keysAvailable = false
     @Published var phase: DictationPhase = .idle
@@ -135,7 +136,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         if microphoneGranted != mic { microphoneGranted = mic }
         if !ax { DictationKeys.shared.stop() }
         DictationKeys.shared.start()
-        if input { AppControls.shared.retryTap?() }
+        if input { AppControls.shared.retryTap?() } else { stopEventTap() }
     }
     func updatePanel() { panel?.updateVisibility(enabled && !UserDefaults.standard.bool(forKey: "hideDictationBar")) }
     func fnDown() {
@@ -265,7 +266,7 @@ struct FnGesture {
         if type == .keyUp, code == 49 { let consumed = space; space = false; return (nil, consumed) }
         guard type == .keyDown else { return (nil, false) }
         if fn && code == 49 && enabled { space = true; return (repeatKey ? nil : .toggle, true) }
-        if code == 53 && busy { return (repeatKey ? nil : .cancel, true) }
+        if code == 53 && busy && flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty { return (repeatKey ? nil : .cancel, true) }
         if code == 9 && enabled, flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]) == [.maskCommand, .maskControl] {
             return (repeatKey ? nil : .paste, true)
         }
@@ -276,32 +277,46 @@ struct FnGesture {
 
 @MainActor final class DictationKeys {
     static let shared = DictationKeys()
-    private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    var gesture = FnGesture()
+    private var hook: InputHook?
+    private var heartbeat: Timer?
+    private var generation = UUID()
     func stop() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        CFMachPortInvalidate(tap); self.tap = nil; source = nil; gesture = FnGesture()
+        guard hook != nil else { return }
+        generation = UUID(); hook?.stop(); hook = nil
+        heartbeat?.invalidate(); heartbeat = nil
         DictationController.shared.keysAvailable = false; DictationController.shared.cancel()
     }
+    func refreshSnapshot() {
+        let controller = DictationController.shared
+        hook?.update(HookSnapshot(heartbeat: DispatchTime.now().uptimeNanoseconds,
+            enabled: controller.enabled, busy: controller.busy, paused: AppControls.shared.paused || controller.inputHookFault,
+            recordingShortcut: ShortcutRecorder.shared.recording,
+            layout: UserDefaults.standard.bool(forKey: "layoutCorrection"), shortcut: LayoutShortcut.current))
+    }
     func start() {
-        guard tap == nil, AXIsProcessTrusted() else { return }
-        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
-        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, _ in
+        guard hook == nil, DictationController.shared.accessibilityGranted, DictationController.shared.inputGranted else { return }
+        let id = UUID(); generation = id
+        DictationController.shared.inputHookFault = false
+        let driver = InputHook(ready: { [weak self] available in
             MainActor.assumeIsolated {
-                let keys = DictationKeys.shared; let controller = DictationController.shared
-                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    keys.gesture = FnGesture(); controller.cancel()
-                    if let tap = keys.tap { CGEvent.tapEnable(tap: tap, enable: true) }; return Unmanaged.passUnretained(event)
+                guard let self, self.generation == id else { return }
+                DictationController.shared.keysAvailable = available
+                DictationController.shared.inputHookFault = !available
+            }
+        }, deliver: { [weak self] input, decision in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == id else { return }
+                let controller = DictationController.shared
+                if decision.fault {
+                    controller.keysAvailable = false; controller.inputHookFault = true
+                    controller.cancel(); return
                 }
-                if ShortcutRecorder.shared.recording { return Unmanaged.passUnretained(event) }
-                if LayoutCorrection.handle(type, event) { return nil }
-                let (action, suppress) = keys.gesture.handle(type, code: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
-                    busy: controller.busy, enabled: controller.enabled && !AppControls.shared.paused, repeatKey: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
-                switch action {
+                let now = DispatchTime.now().uptimeNanoseconds
+                guard now >= input.captured, now - input.captured <= HookRouter.freshness else {
+                    controller.cancel(); return
+                }
+                if decision.layout { _ = LayoutCorrection.handle(input) }
+                switch decision.action {
                 case .down: controller.fnDown()
                 case .up: controller.fnUp()
                 case .toggle: controller.toggle()
@@ -309,13 +324,12 @@ struct FnGesture {
                 case .paste: controller.pasteLast()
                 case nil: break
                 }
-                return suppress ? nil : Unmanaged.passUnretained(event)
             }
-        }, userInfo: nil)
-        if let tap {
-            DictationController.shared.keysAvailable = true
-            source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes); CGEvent.tapEnable(tap: tap, enable: true)
+        })
+        hook = driver; refreshSnapshot(); driver.start()
+        heartbeat = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshSnapshot() }
         }
+        if let heartbeat { RunLoop.main.add(heartbeat, forMode: .common) }
     }
 }

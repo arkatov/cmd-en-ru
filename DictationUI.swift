@@ -5,6 +5,8 @@ import AVFoundation
 private final class SettingsNavigation: ObservableObject {
     @Published var selection: String
     @Published var hover = false
+    @Published var modelInfo: ModelKind?
+    @Published var showLicenses = false
     init(_ selection: String = "dictation") { self.selection = selection }
 }
 
@@ -27,7 +29,7 @@ struct SettingsShell: View {
     @AppStorage("disableTextCorrection") private var disableCorrection = false
     @AppStorage("speechLanguage") private var speechLanguage = "auto"
     @AppStorage("chatMode") private var chatMode = "auto"
-    @AppStorage("dictationVocabulary") private var vocabulary = ""
+    @AppStorage("dictationVocabulary") private var vocabulary = DictationVocabulary.examples
     @AppStorage("dotSize") private var dotSize = 14.0
     @AppStorage("dotOffset") private var dotOffset = -14.0
     private var sidebarColor: Color { colorScheme == .dark ? Color(.sRGB, red: 47/255, green: 47/255, blue: 47/255) : Color(white: 0.93) }
@@ -38,15 +40,15 @@ struct SettingsShell: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.frame(height: 16)
-                navigation("general", "command", l("General", "Основные"))
-                navigation("indicator", "circle.fill", l("Indicator", "Индикатор"))
-                navigation("layout", "keyboard", l("Layout", "Раскладка"))
-                navigation("dictation", "waveform", l("Dictation", "Диктовка"))
-                navigation("dictionary", "text.book.closed", l("Dictionary", "Словарь"))
-                navigation("models", "internaldrive", l("Models", "Модели"))
+                navigation("general", "gearshape.fill", l("General", "Основные"))
+                navigation("indicator", "dot.viewfinder", l("Indicator", "Индикатор"))
+                navigation("layout", "character.cursor.ibeam", l("Layout", "Раскладка"))
+                navigation("dictation", "microphone.fill", l("Dictation", "Диктовка"))
+                navigation("dictionary", "character.book.closed.fill", l("Dictionary", "Словарь"))
+                navigation("models", "cpu.fill", l("Models", "Модели"))
                 Spacer()
                 Button { AppControls.shared.about() } label: {
-                    Text(l("About CMD En-Ru", "О программе")).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(l("About", "О программе")).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 9).contentShape(Rectangle())
                 }.buttonStyle(.plain).foregroundStyle(.secondary)
             }.padding(.horizontal, 8).padding(.vertical, 12).frame(width: 200).frame(maxHeight: .infinity)
@@ -150,9 +152,14 @@ struct SettingsShell: View {
             }
             Text(l("Set Keyboard → Press 🌐 key to → Do Nothing to avoid the system Fn action. Microphone access is requested on first recording.", "Чтобы Fn не вызывал системное действие: System Settings → Keyboard → Press 🌐 key to → Do Nothing. Доступ к микрофону запрашивается при первой записи."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16)
-            if !dictation.keysAvailable {
-                Label(l("Enable Accessibility in System Settings for Fn shortcuts and insertion.", "Для Fn и вставки включите Accessibility в System Settings."), systemImage: "exclamationmark.triangle")
+            if dictation.inputHookFault {
+                Label(l("Keyboard hook disabled for safety. Restart CMD En-Ru.", "Перехват клавиш отключён для безопасности. Перезапустите CMD En-Ru."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange).padding(.horizontal, 16)
+            } else if !dictation.accessibilityGranted || !dictation.inputGranted {
+                Label(l("Enable Input Monitoring and Accessibility in System Settings for global shortcuts and insertion.", "Для глобальных сочетаний и вставки включите Input Monitoring и Accessibility в System Settings."), systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange).padding(.horizontal, 16)
+            } else if !dictation.keysAvailable {
+                Text(l("Preparing global shortcuts…", "Подготовка глобальных сочетаний…")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
             if !models.ready {
                 Button(l("Download models · ", "Загрузить модели · ") + models.size) { navigationState.selection = "models" }
@@ -197,9 +204,9 @@ struct SettingsShell: View {
         VStack(alignment: .leading, spacing: 18) {
             heading(l("Models", "Модели"), l("Download once. Dictate offline afterwards.", "Одна загрузка. Затем диктовка работает без интернета."))
             card {
-                row("Whisper Large v3 Turbo", subtitle: l("Speech recognition · multilingual · MIT", "Распознавание речи · разные языки · MIT")) { Image(systemName: "waveform").foregroundStyle(.blue) }
+                modelRow(.speech)
                 Divider()
-                row("Qwen3 4B Instruct", subtitle: l("Text correction · Q4_K_M · Apache 2.0", "Исправление текста · Q4_K_M · Apache 2.0")) { Image(systemName: "text.badge.checkmark").foregroundStyle(.blue) }
+                modelRow(.editor)
             }
             if models.downloading {
                 ProgressView(value: models.progress)
@@ -212,8 +219,59 @@ struct SettingsShell: View {
             if !models.error.isEmpty { Text(models.error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
             Text(l("Audio and transcripts are not uploaded. No account or API key. Models load when needed; the first recognition may take longer.", "Аудио и текст никуда не отправляются. Без аккаунта и API-ключа. Модели загружаются по необходимости; первое распознавание может занять больше времени."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16)
-            Link(l("Model and library licenses", "Лицензии моделей и библиотек"), destination: Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt")!).padding(.horizontal, 16)
+            Button { navigationState.showLicenses = true } label: {
+                Label(l("Model and library licenses", "Лицензии моделей и библиотек"), systemImage: "info.circle")
+                    .font(.system(size: 12)).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal, 16)
+        }.popover(item: $navigationState.modelInfo) { kind in modelDetails(kind) }
+            .sheet(isPresented: $navigationState.showLicenses) { licensesSheet }
+    }
+    private var licensesSheet: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(l("Licenses", "Лицензии")).font(.headline)
+            ScrollView {
+                Text((Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }) ?? l("Licenses unavailable", "Лицензии недоступны"))
+                    .font(.system(size: 11, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack { Spacer(); Button(l("Close", "Закрыть")) { navigationState.showLicenses = false }.keyboardShortcut(.cancelAction) }
+        }.padding(24).frame(width: 560, height: 440)
+    }
+    private func modelStatus(_ kind: ModelKind) -> (String, Color) {
+        if case .failed = models.activity(for: kind) { return (l("Error", "Ошибка"), .red) }
+        guard models.ready else { return (l("Download required", "Нужна загрузка"), .secondary) }
+        switch models.activity(for: kind) {
+        case .unloaded: return (l("Downloaded", "Загружена на диск"), .green)
+        case .loading: return (l("Loading…", "Загрузка в память…"), .blue)
+        case .ready: return (l("Ready", "Готова к работе"), .green)
+        case .processing: return (kind == .speech ? l("Recognizing…", "Распознаёт…") : l("Correcting…", "Исправляет…"), .blue)
+        case .failed: return (l("Error", "Ошибка"), .red)
         }
+    }
+    private func modelRow(_ kind: ModelKind) -> some View {
+        let status = modelStatus(kind)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(kind == .speech ? "Whisper Large v3 Turbo" : "Qwen3 4B Instruct").font(.system(size: 13))
+                Text(status.0).font(.system(size: 11)).foregroundStyle(status.1)
+            }
+            Spacer()
+            Button { navigationState.modelInfo = kind } label: {
+                Image(systemName: "info.circle").font(.system(size: 17)).foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(l("Model information", "Информация о модели"))
+                .accessibilityLabel(kind == .speech ? l("Whisper information", "О модели Whisper") : l("Qwen information", "О модели Qwen"))
+        }.padding(.vertical, 10)
+    }
+    private func modelDetails(_ kind: ModelKind) -> some View {
+        let url = URL(string: kind == .speech ? "https://huggingface.co/argmaxinc/whisperkit-coreml" : "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507")!
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(kind == .speech ? "Whisper Large v3 Turbo" : "Qwen3 4B Instruct").font(.headline)
+            Text(kind == .speech ? l("On-device multilingual speech recognition. Core ML · MIT.", "Локальное распознавание речи на разных языках. Core ML · MIT.") : l("Local spelling, grammar and punctuation correction. Q4_K_M · Apache 2.0.", "Локальное исправление орфографии, грамматики и пунктуации. Q4_K_M · Apache 2.0."))
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+            Text(modelStatus(kind).0).font(.system(size: 12)).foregroundStyle(modelStatus(kind).1)
+            if case .failed(let message) = models.activity(for: kind) { Text(message).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
+            Button(l("Open model page ↗", "Открыть страницу модели ↗")) { NSWorkspace.shared.open(url) }.buttonStyle(.link)
+        }.padding(20).frame(width: 340)
     }
     private var general: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -265,7 +323,7 @@ struct SettingsShell: View {
                     Toggle(l("Automatic EN/RU correction", "Автоисправление EN/RU"), isOn: $layoutCorrection).labelsHidden().toggleStyle(SettingsSwitchStyle())
                 }
                 Divider()
-                row(l("Convert selected text", "Преобразовать выделенный текст"), subtitle: l("Click the shortcut to change it. Escape cancels.", "Нажмите на сочетание, чтобы изменить. Escape — отмена.")) {
+                row(l("Convert text", "Преобразовать текст"), subtitle: l("Converts the selection, or all text in the active field when nothing is selected. Click to change the shortcut.", "Преобразует выделение, а без него — весь текст в активном поле. Нажмите, чтобы изменить сочетание.")) {
                     Button { shortcutRecorder.begin() } label: {
                         key(shortcutRecorder.recording ? l("Press keys…", "Нажмите клавиши…") : LayoutShortcut.current.label)
                     }.buttonStyle(.plain).disabled(dictation.busy)
@@ -426,7 +484,7 @@ private struct SettingsChoice: NSViewRepresentable {
             button.alignment = .left
             (button.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
             arrow.image = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
             arrow.contentTintColor = .secondaryLabelColor
             arrow.setAccessibilityElement(false)
             addSubview(button); addSubview(arrow)
@@ -435,7 +493,7 @@ private struct SettingsChoice: NSViewRepresentable {
         override func layout() {
             super.layout()
             button.frame = NSRect(x: 4, y: 1, width: max(0, bounds.width - 8), height: max(0, bounds.height - 2))
-            arrow.frame = NSRect(x: bounds.width - 19, y: (bounds.height - 10) / 2, width: 8, height: 10)
+            arrow.frame = NSRect(x: bounds.width - 22, y: (bounds.height - 14) / 2, width: 10, height: 14)
         }
         override func hitTest(_ point: NSPoint) -> NSView? {
             guard bounds.contains(convert(point, from: superview)) else { return nil }

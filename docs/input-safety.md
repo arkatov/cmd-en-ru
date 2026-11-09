@@ -1,0 +1,48 @@
+# Input safety — v1.3.3
+
+## Audit finding
+
+A filtering Quartz event tap used the main run loop for keyboard and mouse
+button events. The same thread performed synchronous Accessibility, spelling,
+pasteboard and audio operations. A delayed RPC could therefore delay delivery
+of global input. Automatically re-enabling a timed-out tap could repeat that
+condition. This is a concrete architectural hazard; it does not establish a
+kernel-level cause for any particular forced reboot without a hang trace.
+
+## Enforced boundary
+
+- Command+Option+Escape (Force Quit) is always passed through, including while
+  recording or assigning a shortcut. Plain Escape alone cancels dictation.
+- The filtering tap subscribes only to keyboard events. Mouse clicks are never
+  filtered. Command switching/caret interaction uses a separate listen-only tap on its own dedicated run loop. Startup UI work cannot time out that passive observer or falsely latch the keyboard safety warning.
+- Filtering runs on a dedicated run loop. Its callback performs only pure gesture
+  routing and asynchronous delivery to the UI. No Accessibility, AppKit IPC,
+  preferences, pasteboard access or synchronous dispatch to main is allowed.
+- Main-queue routing deliveries are bounded to 32. Saturation passes events
+  through rather than accumulating work.
+- Snapshot reads use a try-lock. Contention passes input through; the callback
+  never waits for a lock owner.
+- Main updates a monotonic heartbeat every 50 ms. At more than 150 ms old,
+  routing passes all input through and resets gesture state. Queued stale actions
+  are also discarded when the UI resumes.
+- A system timeout/user-disable latches the filtering hook off. Background
+  permission polling cannot re-arm it. A restart is required.
+- Focused AX elements have a 30 ms messaging timeout; caret queries use 25 ms.
+  Caret geometry is queried on its serial worker, without synchronous AX observer
+  registration on main. This timeout bounds each RPC, not the entire operation.
+- Caret polling and insertion reuse the controller’s permission snapshot instead
+  of querying the privacy service on every frame or keystroke.
+- Startup does not prompt for Accessibility. Permissions are opened explicitly
+  from Settings. No privacy database is edited or reset.
+- Event data contains only key codes/modifiers for routing, not a typed-text log.
+
+## Verification and limits
+
+`--self-test` checks ordinary Fn/shortcut routing, 10,000 stale-heartbeat input
+pairs, mouse passthrough with shortcut-like flags, latched timeout faults, and
+50,000 background routing calls while the CLI main thread waits. These tests do
+not install a global tap or deliberately freeze the user's desktop.
+
+A slow Accessibility server can still delay this app's UI temporarily. The
+keyboard filter is designed to stop intercepting in that situation; the tests
+are not a guarantee against unrelated OS, driver or WindowServer hangs.

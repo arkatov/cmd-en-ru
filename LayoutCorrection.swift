@@ -17,6 +17,24 @@ enum LayoutText {
             return String(character) != String(character).lowercased() ? result.uppercased() : result
         }.joined()
     }
+    struct WordAtCaret {
+        let original: String
+        let word: String
+        let suffix: String
+        let range: CFRange
+    }
+    static func wordAtCaret(_ preceding: String, caret: Int) -> WordAtCaret? {
+        guard caret >= preceding.utf16.count else { return nil }
+        let suffix = String(preceding.reversed().prefix(while: { $0.isWhitespace }).reversed())
+        let body = preceding.dropLast(suffix.count)
+        guard let token = body.split(whereSeparator: { $0.isWhitespace }).last else { return nil }
+        let word = String(token)
+        let windowStart = caret - preceding.utf16.count
+        guard word.utf16.count < body.utf16.count || windowStart == 0 else { return nil }
+        let original = word + suffix
+        return WordAtCaret(original: original, word: word, suffix: suffix,
+                           range: CFRange(location: caret - original.utf16.count, length: original.utf16.count))
+    }
     static func eligible(_ word: String) -> Bool {
         guard (3...40).contains(word.count) else { return false }
         guard word != word.uppercased(), word.dropFirst().allSatisfy({ !$0.isUppercase }) else { return false }
@@ -36,14 +54,15 @@ enum LayoutText {
     static let excluded = ["com.apple.Terminal", "com.googlecode.iterm2", "com.microsoft.VSCode", "com.apple.dt.Xcode", "dev.zed.Zed", "com.jetbrains."]
     private static var pending: DispatchWorkItem?
     private static var inputGeneration: UInt64 = 0
-    static func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        guard !AppControls.shared.paused, !DictationController.shared.busy,
-              event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return false }
+    static func handle(_ input: KeyInput) -> Bool {
+        let type = input.type
+        guard !AppControls.shared.paused, !DictationController.shared.inputHookFault, !DictationController.shared.busy,
+              !input.own else { return false }
         if type == .keyDown || [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { inputGeneration &+= 1; pending?.cancel(); pending = nil }
-        let code = event.getIntegerValueField(.keyboardEventKeycode)
-        let modifiers = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskShift])
-        if LayoutShortcut.current.matches(code: code, flags: event.flags) {
-            if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+        let code = input.code
+        let modifiers = input.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskShift])
+        if LayoutShortcut.current.matches(code: code, flags: input.flags) {
+            if type == .keyDown && !input.repeated {
                 DispatchQueue.main.async { convertSelection() }
             }
             return type == .keyDown || type == .keyUp
@@ -69,6 +88,7 @@ enum LayoutText {
         return result
     }
     static func text(_ target: InsertionTarget, range: CFRange) -> String? {
+        AXUIElementSetMessagingTimeout(target.element, 0.03)
         var range = range; guard let value = AXValueCreate(.cfRange, &range) else { return nil }
         var output: CFTypeRef?
         if AXUIElementCopyParameterizedAttributeValue(target.element, kAXStringForRangeParameterizedAttribute as CFString, value, &output) == .success,
@@ -96,18 +116,24 @@ enum LayoutText {
     static func replace(_ target: InsertionTarget, range: CFRange, expected: String, replacement: String) {
         guard target.stillFocused(), text(target, range: range) == expected else { return }
         var range = range
-        guard let value = AXValueCreate(.cfRange, &range),
-              AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, value) == .success else { return }
+        guard let value = AXValueCreate(.cfRange, &range) else { return }
+        // Already-selected text must not require a selection setter: several web
+        // editors expose a readable selection but reject AXSetSelectedTextRange.
+        if !InsertionTarget.sameSelection(value, target.range) {
+            guard AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, value) == .success else { return }
+        }
         let stamp = inputGeneration
         Task { @MainActor in
             for attempt in 0..<5 {
                 if attempt > 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
-                guard inputGeneration == stamp, target.stillFocused(compareSelection: false),
+                guard !AppControls.shared.paused, !DictationController.shared.inputHookFault, !DictationController.shared.busy, inputGeneration == stamp, target.stillFocused(compareSelection: false),
                       text(target, range: range) == expected else { return }
                 guard let selected = InsertionTarget.capture(), InsertionTarget.sameSelection(value, selected.range) else { continue }
                 // Paste uses the app's normal editing/undo path. A successful AX
                 // setter alone does not prove a React/contenteditable state update.
-                if ClipboardPaste.insert(replacement, into: selected) {
+                let selectedText = InsertionTarget.attribute(selected.element, kAXSelectedTextAttribute) as? String
+                if let selectedText, selectedText != expected { continue }
+                if ClipboardPaste.insert(replacement, into: selected, expectedSelection: selectedText == nil ? nil : expected) {
                     choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
                 } else if selected.stillFocused(), let original = target.range {
                     AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, original)
@@ -117,10 +143,57 @@ enum LayoutText {
         }
     }
 
+    static let maximumFieldLength = 32768
+    static func fullFieldText(_ target: InsertionTarget) -> String? {
+        if let count = InsertionTarget.attribute(target.element, kAXNumberOfCharactersAttribute) as? Int {
+            guard count > 0, count <= maximumFieldLength else { return nil }
+            if let string = text(target, range: CFRange(location: 0, length: count)) { return string }
+        }
+        guard let string = InsertionTarget.attribute(target.element, kAXValueAttribute) as? String,
+              !string.isEmpty, string.utf16.count <= maximumFieldLength else { return nil }
+        return string
+    }
     static func convertSelection() {
-        guard let target = InsertionTarget.capture(), let range = selection(target), (1...4096).contains(range.length),
-              let original = text(target, range: range) else { return }
-        replace(target, range: range, expected: original, replacement: LayoutText.convert(original))
+        guard let target = InsertionTarget.capture() else { return }
+        guard !["com.apple.Terminal", "com.googlecode.iterm2"].contains(where: { target.bundleID.hasPrefix($0) }) else { return }
+        if let range = selection(target), range.length > 0 {
+            guard range.length <= maximumFieldLength, let original = text(target, range: range) else { return }
+            replace(target, range: range, expected: original, replacement: LayoutText.convert(original))
+            return
+        }
+        if let selected = InsertionTarget.attribute(target.element, kAXSelectedTextAttribute) as? String, !selected.isEmpty {
+            guard selected.utf16.count <= maximumFieldLength else { return }
+            let replacement = LayoutText.convert(selected)
+            if ClipboardPaste.insert(replacement, into: target, expectedSelection: selected) {
+                choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
+            }
+            return
+        }
+        guard let full = fullFieldText(target), target.stillFocused(),
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return }
+        let stamp = inputGeneration
+        // Select All follows the editor's normal responder path, including web
+        // fields that reject setting an AX selection range.
+        down.flags = .maskCommand; up.flags = .maskCommand
+        down.postToPid(target.pid); up.postToPid(target.pid)
+        Task { @MainActor in
+            for attempt in 0..<8 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
+                guard inputGeneration == stamp, !AppControls.shared.paused, !DictationController.shared.inputHookFault,
+                      target.stillFocused(compareSelection: false), let selected = InsertionTarget.capture(),
+                      selected.pid == target.pid, CFEqual(selected.element, target.element) else { return }
+                let selectedText = InsertionTarget.attribute(selected.element, kAXSelectedTextAttribute) as? String
+                let range = selection(selected)
+                let hasRange = range?.location == 0 && range?.length == full.utf16.count
+                guard selectedText == full || (hasRange && text(selected, range: CFRange(location: 0, length: full.utf16.count)) == full) else { continue }
+                let replacement = LayoutText.convert(full)
+                if ClipboardPaste.insert(replacement, into: selected, expectedSelection: selectedText == full ? full : nil) {
+                    choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
+                }
+                return
+            }
+        }
     }
     static func correctPreviousWord(terminated: Bool) {
         guard let target = InsertionTarget.capture(), !excluded.contains(where: { target.bundleID.hasPrefix($0) }),
@@ -128,11 +201,9 @@ enum LayoutText {
         let start = max(0, range.location - 64)
         guard let preceding = text(target, range: CFRange(location: start, length: range.location - start)) else { return }
         guard !terminated || preceding.hasSuffix(" ") else { return }
-        let body = terminated ? preceding.dropLast() : preceding[...]
-        let word = String(body.split(whereSeparator: { $0.isWhitespace }).last ?? "")
-        // Never convert a truncated token at the start of the bounded window.
-        guard word.utf16.count < body.utf16.count || start == 0 else { return }
-        guard word.count >= 3 else { return }
+        guard let token = LayoutText.wordAtCaret(preceding, caret: range.location),
+              token.suffix.allSatisfy({ $0 == " " }), token.word.count >= 3 else { return }
+        let word = token.word
         let checker = NSSpellChecker.shared
         let available = checker.availableLanguages
         func known(_ word: String, _ language: String) -> Bool {
@@ -143,7 +214,6 @@ enum LayoutText {
         // evidence of a layout mistake.
         guard ["en", "ru"].allSatisfy({ prefix in available.contains { $0 == prefix || $0.hasPrefix(prefix + "_") || $0.hasPrefix(prefix + "-") } }),
               let replacement = LayoutText.candidate(word, known: known) else { return }
-        let suffix = terminated ? " " : ""
-        replace(target, range: CFRange(location: range.location - word.utf16.count - suffix.utf16.count, length: word.utf16.count + suffix.utf16.count), expected: word + suffix, replacement: replacement + suffix)
+        replace(target, range: token.range, expected: token.original, replacement: replacement + token.suffix)
     }
 }

@@ -43,7 +43,10 @@ struct LayoutShortcut: Equatable {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self else { return event }
-                if event.keyCode == 53 { self.cancel(); return nil }
+                if event.keyCode == 53 {
+                    self.cancel()
+                    return event.modifierFlags.contains(.command) && event.modifierFlags.contains(.option) ? event : nil
+                }
                 let shortcut = LayoutShortcut(code: Int64(event.keyCode), flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)).intersection(LayoutShortcut.modifierMask))
                 guard shortcut.valid, !event.modifierFlags.contains(.function) else { self.invalid = true; return nil }
                 UserDefaults.standard.set(shortcut.code, forKey: "layoutShortcutCode")

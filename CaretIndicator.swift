@@ -10,9 +10,6 @@ final class CaretIndicator {
     private let red = NSImage(named: "DotRed")
     private let worker = DispatchQueue(label: "local.cmdlayout.caret", qos: .userInteractive)
     private var timer: Timer?
-    private var observer: AXObserver?
-    private var observerPID: pid_t = 0
-    private var observed: [AXUIElement] = []
     private var busy = false
     private var pending = false
     private var delayed = false
@@ -28,9 +25,6 @@ final class CaretIndicator {
     }
     private var anchor: Anchor?
     private var lastMotion = Date.distantPast
-    private let notifications = [kAXFocusedUIElementChangedNotification, kAXFocusedWindowChangedNotification,
-                                 kAXSelectedTextChangedNotification, kAXValueChangedNotification,
-                                 kAXMovedNotification, kAXResizedNotification]
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 16, height: 16),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -47,9 +41,8 @@ final class CaretIndicator {
     }
     private func hide(_ reason: String) { panel.orderOut(nil); anchor = nil; status(reason) }
     func start() {
-        if !AXIsProcessTrusted() {
-            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        }
+        // Permissions are granted explicitly in Settings, never by an automatic
+        // prompt during startup or while the privacy panel is changing state.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                            object: nil, queue: .main) { [weak self] _ in self?.interaction() }
         // A short active fallback covers editors that omit AX notifications. Idle queries are reduced.
@@ -70,47 +63,23 @@ final class CaretIndicator {
             self?.delayed = false; self?.requestUpdate()
         }
     }
-    private func attach(_ pid: pid_t) {
-        guard observerPID != pid else { return }
-        if let observer = observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
-        observer = nil; observed.removeAll(); observerPID = pid
-        let callback: AXObserverCallback = { _, _, _, context in
-            guard let context = context else { return }
-            let owner = Unmanaged<CaretIndicator>.fromOpaque(context).takeUnretainedValue()
-            owner.interaction()
-        }
-        var created: AXObserver?
-        guard AXObserverCreate(pid, callback, &created) == .success, let created = created else { return }
-        observer = created
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
-    }
-    private func watch(_ elements: [AXUIElement]) {
-        guard let observer = observer else { return }
-        // Refresh only when the focused field/window changes; registrations are kept bounded.
-        if elements.count == observed.count && zip(elements, observed).allSatisfy({ CFEqual($0.0, $0.1) }) { return }
-        for element in observed { for name in notifications { AXObserverRemoveNotification(observer, element, name as CFString) } }
-        observed = elements
-        for element in elements {
-            for name in notifications { AXObserverAddNotification(observer, element, name as CFString, Unmanaged.passUnretained(self).toOpaque()) }
-        }
-    }
     private struct Geometry {
         var rect: CGRect?
-        var elements: [AXUIElement] = []
         var reason = "Caret bounds unavailable"
         var window: AXUIElement?
         var windowBounds: CGRect?
     }
     private static func geometry(_ pid: pid_t) -> Geometry {
         let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.025)
-        var result = Geometry(); result.elements = [app]
+        var result = Geometry()
         func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+            AXUIElementSetMessagingTimeout(element, 0.025)
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
         }
         if let window = attribute(app, kAXFocusedWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID() {
             let element = window as! AXUIElement
-            result.elements.append(element); result.window = element
+            result.window = element
             if let position = attribute(element, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
                let size = attribute(element, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID() {
                 var origin = CGPoint.zero; var dimensions = CGSize.zero
@@ -120,7 +89,7 @@ final class CaretIndicator {
             }
         }
         guard let focused = attribute(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return result }
-        let field = focused as! AXUIElement; result.elements.append(field)
+        let field = focused as! AXUIElement
         guard attribute(field, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { result.reason = "Secure field"; return result }
         guard let value = attribute(field, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return result }
         var range = CFRange()
@@ -192,18 +161,17 @@ final class CaretIndicator {
     }
     private func requestUpdate() {
         guard !AppControls.shared.paused, AppControls.shared.indicatorEnabled else { hide("Indicator disabled"); return }
-        guard AXIsProcessTrusted() else { hide("Accessibility permission missing"); return }
+        guard MainActor.assumeIsolated({ DictationController.shared.accessibilityGranted }) else { hide("Accessibility permission missing"); return }
         guard !IsSecureEventInputEnabled(), let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier != getpid() else { hide("Secure input or no external app"); return }
         followWindow(front.processIdentifier)
         if busy { pending = true; return }
-        let pid = front.processIdentifier; attach(pid); busy = true
+        let pid = front.processIdentifier; busy = true
         worker.async { [weak self] in
             let result = Self.geometry(pid)
             DispatchQueue.main.async {
                 guard let self = self else { return }; self.busy = false
                 if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
-                    self.watch(result.elements)
                     if !AppControls.shared.paused, AppControls.shared.indicatorEnabled, !IsSecureEventInputEnabled(), let rect = result.rect { self.accept(result, pid: pid, caret: rect) }
                     else if NSEvent.pressedMouseButtons & 1 != 0, let saved = self.anchor, saved.pid == pid,
                             !AppControls.shared.paused, AppControls.shared.indicatorEnabled, !IsSecureEventInputEnabled(),

@@ -85,6 +85,7 @@ if CommandLine.arguments.contains("--self-test") {
     check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
     runDictationTests()
+    runInputHookTests()
     MainActor.assumeIsolated { runLayoutCorrectionTests() }
     print("All gesture tests passed")
     exit(0)
@@ -104,6 +105,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), Comman
             let start = Date()
             let (text, language) = try await engine.transcribe(samples, language: nil)
             print("Language: \(language) · \(String(format: "%.2f", Date().timeIntervalSince(start)))s\n\(text)")
+            if CommandLine.arguments.contains("--model-diagnostics") { print("Speech state: \(SpeechModels.shared.activity(for: .speech))") }
             exit(0)
         } catch { print(error.localizedDescription); exit(1) }
     }
@@ -112,7 +114,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), Comman
 if let index = CommandLine.arguments.firstIndex(of: "--correct-text"), CommandLine.arguments.count > index + 1 {
     let text = CommandLine.arguments[index + 1]
     Task { @MainActor in
-        do { print(try await LocalEditor().correct(text, vocabulary: "")); exit(0) }
+        do {
+            print(try await LocalEditor().correct(text, vocabulary: ""))
+            if CommandLine.arguments.contains("--model-diagnostics") { print("Editor state: \(SpeechModels.shared.activity(for: .editor))") }
+            exit(0)
+        }
         catch { print(error.localizedDescription); exit(1) }
     }
     RunLoop.main.run(); exit(1)
@@ -131,26 +137,29 @@ if flock(instanceLock, LOCK_EX | LOCK_NB) != 0 {
     exit(0)
 }
 
-var state = TapState()
-var eventTap: CFMachPort?
+var observerHook: InputHook?
+var observerGeneration = UUID()
 let caretIndicator = CaretIndicator()
-let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
-let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+func stopEventTap() {
+    observerGeneration = UUID(); observerHook?.stop(); observerHook = nil
+}
 func startEventTap() {
-    guard eventTap == nil else { return }
-    eventTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, _ in
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        state.reset()
-        if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
-    } else if let language = state.handle(type, code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags, time: event.timestamp) {
-        DispatchQueue.main.async { if !AppControls.shared.paused { choose(language); AppControls.shared.refreshLanguage() } }
-    }
-    DispatchQueue.main.async { caretIndicator.interaction() }
-    return Unmanaged.passUnretained(event)
-}, userInfo: nil)
-guard let tap = eventTap else { return }
-CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
-CGEvent.tapEnable(tap: tap, enable: true)
+    guard observerHook == nil, CGPreflightListenEventAccess() else { return }
+    let id = UUID(); observerGeneration = id
+    let monitor = InputHook(mode: .observer, ready: { available in
+        guard observerGeneration == id else { return }
+        if !available { observerHook = nil }
+    }, deliver: { input, decision in
+        MainActor.assumeIsolated {
+            guard observerGeneration == id else { return }
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now >= input.captured, now - input.captured <= HookRouter.freshness else { return }
+            if let language = decision.language, !AppControls.shared.paused { choose(language) }
+            if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(input.type) { _ = LayoutCorrection.handle(input) }
+            if decision.interaction { caretIndicator.interaction() }
+        }
+    })
+    observerHook = monitor; monitor.start()
 }
 AppControls.shared.retryTap = startEventTap
 AppControls.shared.start()
@@ -160,7 +169,7 @@ MainActor.assumeIsolated {
     DictationKeys.shared.start()
 }
 startEventTap()
-if CommandLine.arguments.contains("--setup") || eventTap == nil { AppControls.shared.showSettings() }
+if CommandLine.arguments.contains("--setup") || observerHook == nil { AppControls.shared.showSettings() }
 caretIndicator.start()
 if CommandLine.arguments.contains("--about") {
     DispatchQueue.main.async { AppControls.shared.about() }

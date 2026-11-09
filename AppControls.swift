@@ -18,7 +18,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
         "Paused": "Приостановлено", "Active": "Активно", "Resume": "Продолжить", "Pause": "Приостановить",
         "Show Language Dot": "Показывать точку языка", "Start at Login": "Запускать при входе",
         "Dictation…": "Диктовка…", "Settings…": "Настройки…", "Check Permissions…": "Проверить разрешения…",
-        "About CMD En-Ru": "О программе CMD En-Ru", "Quit CMD En-Ru": "Завершить CMD En-Ru",
+        "About": "О программе", "Quit CMD En-Ru": "Завершить CMD En-Ru",
         "CMD En-Ru Settings": "Настройки CMD En-Ru",
         "A little clarity, in every keystroke": "Немного ясности в каждом нажатии",
         "Language indicator": "Индикатор языка", "Size": "Размер", "Vertical position": "Положение по вертикали",
@@ -42,7 +42,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
         guard let menu = statusItem?.menu else { return }
         let titles = ["CMD En-Ru · " + localized(paused ? "Paused" : "Active"), "",
                       localized(paused ? "Resume" : "Pause"), localized("Show Language Dot"), localized("Start at Login"), "",
-                      localized("Settings…"), localized("Dictation…"), localized("Check Permissions…"), localized("About CMD En-Ru"), "", localized("Quit CMD En-Ru")]
+                      localized("Settings…"), localized("Dictation…"), localized("Check Permissions…"), localized("About"), "", localized("Quit CMD En-Ru")]
         for (item, title) in zip(menu.items, titles) where !item.isSeparatorItem { item.title = title }
     }
     var paused = false
@@ -56,7 +56,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
     var offset: Double { UserDefaults.standard.object(forKey: "dotOffset") as? Double ?? -14 }
 
     func start() {
-        UserDefaults.standard.register(defaults: ["interfaceLanguage": "en"])
+        UserDefaults.standard.register(defaults: ["interfaceLanguage": "en", "dictationVocabulary": DictationVocabulary.examples])
         NSApp.applicationIconImage = bundledIcon
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"), let image = NSImage(contentsOf: url) {
@@ -71,7 +71,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshLanguage() }
         closeShortcut = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53, MainActor.assumeIsolated({ DictationController.shared.busy }) {
+            if event.keyCode == 53, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty, MainActor.assumeIsolated({ DictationController.shared.busy }) {
                 MainActor.assumeIsolated { DictationController.shared.cancel() }; return nil
             }
             if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
@@ -96,7 +96,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(.separator()); menu.addItem(item("Settings…", #selector(showSettings)))
         menu.addItem(item("Dictation…", #selector(showDictation)))
         menu.addItem(item("Check Permissions…", #selector(showSettings)))
-        menu.addItem(item("About CMD En-Ru", #selector(about)))
+        menu.addItem(item("About", #selector(about)))
         menu.addItem(.separator()); menu.addItem(item("Quit CMD En-Ru", #selector(quit)))
         updateMenuTitles()
     }

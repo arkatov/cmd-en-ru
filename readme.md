@@ -4,7 +4,7 @@
 
 ## English
 
-A lightweight macOS app that switches between English and Russian with the Command keys and displays a language indicator near the text caret. Built with Swift, with optional on-device dictation.
+A lightweight macOS utility for Command-key EN/RU switching, a caret language indicator, on-device dictation and keyboard layout correction. Built with Swift.
 
 ### Features
 
@@ -12,6 +12,7 @@ A lightweight macOS app that switches between English and Russian with the Comma
 - A blue dot means EN; a red dot means RU. Adjust its size and vertical position with a live size preview.
 - Choose English or Russian in Settings; keyboard layout changes do not change the interface.
 - Menu bar controls include pause, indicator visibility, launch at login, settings, permissions, and About.
+- Layout correction is optional. Its configurable shortcut converts the selection, or selects and converts all text in the focused input when there is no selection.
 - Settings are saved automatically. Close the window with the close button or Cmd+W.
 
 ### Local dictation
@@ -43,7 +44,7 @@ correction can still make mistakes; review important names and numbers.
 
 Enable **System Settings → Privacy & Security → Input Monitoring** for layout switching. The caret indicator also requires **Accessibility**.
 
-The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads only the selection (up to 4096 units). If a web editor does not support range reads, the focused field (up to 32768 UTF-16 units) is read transiently to extract that range. This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
+The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads the selection, or all text in the focused field when nothing is selected (up to 32768 UTF-16 units). If a web editor does not support range reads, the focused field (up to 32768 UTF-16 units) is read transiently to extract that range. This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
 
 Some editors do not expose caret coordinates: the indicator may be unavailable or follow with a delay. Secure Input may prevent switching and indicator updates. The app does not recolor the system caret.
 
@@ -83,6 +84,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.3.3
+
+Includes the GitHub v1.3.3 tasks: per-model live status and working information/license buttons, starter dictionary entries, updated SF Symbols and larger dropdown arrows, a concise About label, and selection-or-full-field conversion using the configured shortcut. Existing user preferences and vocabulary are preserved.
+
+Input safety fix: keyboard interception runs on a dedicated thread, never intercepts mouse clicks, and fails open when the UI heartbeat is stale. A system-disabled hook stays disabled until restart. Accessibility queries have short per-element timeouts; synchronous observer registrations on the main thread and the automatic startup permission prompt were removed. Regression tests simulate a blocked main thread without installing a real global hook. See [input safety](docs/input-safety.md).
+
 #### v1.3.1
 
 Unified IINA-inspired settings components, aligned headings, full-row navigation clicks, consistent dropdowns and switches, green permission statuses and dictionary examples. Selection conversion has a configurable, monospaced shortcut button. Dictation can use System default (initial setting) or a specific microphone without changing the system input. Layout correction starts with unambiguous three-letter fragments, supports title case and short words such as `ащщв → food`, and accommodates asynchronous selection updates and web-editor range APIs.
@@ -110,7 +117,7 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 
 ## Русский
 
-Небольшое приложение macOS для переключения раскладки клавишами Command и отображения языка возле текстового курсора. Написано на Swift; диктовка работает локально.
+Небольшое приложение macOS для переключения EN/RU клавишами Command, индикатора языка возле курсора, локальной диктовки и исправления раскладки. Написано на Swift.
 
 ### Возможности
 
@@ -118,6 +125,7 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 - Синяя точка возле курсора означает EN, красная — RU. Размер и вертикальное положение настраиваются с предпросмотром.
 - Язык интерфейса выбирается в настройках и не зависит от раскладки.
 - Меню в строке состояния: пауза, отображение точки, запуск при входе, настройки, разрешения и About.
+- Назначаемое сочетание преобразует выделение, а без выделения — весь текст активного поля.
 - Настройки сохраняются автоматически. Окно закрывается крестиком или Cmd+W.
 
 ### Локальная диктовка
@@ -148,7 +156,7 @@ Press 🌐 key to → Do Nothing**. Используется системный 
 
 Для переключения раскладки включите приложение в **System Settings → Privacy & Security → Input Monitoring**. Для точки возле курсора также требуется **Accessibility**.
 
-Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает только выделение (до 4096 единиц). Если веб-редактор не поддерживает чтение диапазона, текст текущего поля (до 32768 единиц UTF-16) кратковременно читается для извлечения нужного фрагмента. Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
+Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает выделение, а без него — весь текст активного поля (до 32768 единиц UTF-16). Если веб-редактор не поддерживает чтение диапазона, текст текущего поля (до 32768 единиц UTF-16) кратковременно читается для извлечения нужного фрагмента. Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
 
 Некоторые редакторы не сообщают координаты курсора; в них точка может отсутствовать или перемещаться с задержкой. При Secure Input переключение и индикатор могут быть недоступны. Цвет системного текстового курсора приложение не меняет.
 
@@ -187,6 +195,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.3.3
+
+Выполнены задачи v1.3.3: статусы работы каждой модели и кнопки информации/лицензий, начальные слова словаря, обновлённые SF Symbols и более крупные стрелки, короткая надпись About, преобразование выделения или всего активного поля назначенным сочетанием. Сохранены пользовательские настройки и словарь.
+
+Исправление безопасности ввода: перехват клавиатуры вынесен в отдельный поток, не перехватывает мышь и пропускает ввод при задержке интерфейса. Отключённый системой перехват не включается повторно до перезапуска. Для элементов Accessibility заданы короткие тайм-ауты; убраны синхронная регистрация наблюдателей на главном потоке и автоматический запрос прав при запуске. Тесты имитируют зависание главного потока без установки глобального перехвата. Подробнее: [безопасность ввода](docs/input-safety.md).
 
 #### v1.3.1
 
