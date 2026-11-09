@@ -45,6 +45,12 @@ pairs, mouse passthrough with shortcut-like flags, latched timeout faults, and
 50,000 background routing calls while the CLI main thread waits. These tests do
 not install a global tap or deliberately freeze the user's desktop.
 
+`--hook-smoke-test` separately creates a real filtering tap for three seconds
+with routing paused (all events pass), services its run loop, and fails if startup
+or a system-disable fault occurs. Startup must attach the source directly without
+a disable/re-enable cycle. A passing startup check does not replace live shortcut
+and text-insertion checks in another application.
+
 A slow Accessibility server can still delay this app's UI temporarily. The
 keyboard filter is designed to stop intercepting in that situation; the tests
 are not a guarantee against unrelated OS, driver or WindowServer hangs.
