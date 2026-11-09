@@ -105,6 +105,19 @@ if CommandLine.arguments.contains("--hook-smoke-test") {
     exit(available && !faulted ? 0 : 1)
 }
 
+// Explicit live microphone check: counts frames only, never stores audio.
+if CommandLine.arguments.contains("--microphone-smoke-test") {
+    let capture = MicrophoneCapture()
+    do {
+        try capture.start()
+        RunLoop.main.run(until: Date().addingTimeInterval(3))
+        let running = capture.engineRunning
+        let frames = capture.stop().count
+        print("Live microphone: \(running && frames > 0 ? "passed" : "failed") · frames=\(frames) · running=\(running)")
+        exit(running && frames > 0 ? 0 : 1)
+    } catch { print(error.localizedDescription); exit(1) }
+}
+
 // Explicit developer checks: synthetic files/text only, never capture the mic.
 if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), CommandLine.arguments.count > index + 1 {
     let path = CommandLine.arguments[index + 1]

@@ -86,7 +86,7 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 #### v1.3.4
 
-Delayed keyboard events no longer cancel dictation while the microphone starts. A delayed Fn release still ends hold-to-talk. Added regression checks for both cases.
+Microphone startup notifications no longer cancel a running capture, notifications from other audio engines are ignored, and selecting the current device does not reset it. Delayed keyboard events no longer cancel dictation while the microphone starts. A delayed Fn release still ends hold-to-talk. Added regression checks for both cases.
 
 #### v1.3.3
 
@@ -204,7 +204,7 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 #### v1.3.4
 
-Запоздавшие события клавиатуры больше не отменяют диктовку при запуске микрофона. Отпускание Fn после задержки по-прежнему завершает запись. Добавлены проверки обоих сценариев.
+Уведомления запуска микрофона больше не отменяют работающую запись; события других аудиодвижков игнорируются, повторный выбор текущего устройства не сбрасывает его. Запоздавшие события клавиатуры больше не отменяют диктовку при запуске микрофона. Отпускание Fn после задержки по-прежнему завершает запись. Добавлены проверки обоих сценариев.
 
 #### v1.3.3
 

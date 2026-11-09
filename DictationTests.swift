@@ -3,6 +3,9 @@ import CoreGraphics
 
 func runDictationTests() {
     func check(_ condition: @autoclosure () -> Bool, _ label: String) { precondition(condition(), "Dictation: " + label) }
+    check(!AudioConfiguration.interrupted(recording: true, ownEngine: true, running: true), "Running microphone survives startup configuration notification")
+    check(!AudioConfiguration.interrupted(recording: true, ownEngine: false, running: false), "Other audio engines cannot cancel microphone")
+    check(AudioConfiguration.interrupted(recording: true, ownEngine: true, running: false), "Stopped capture engine reports interruption")
     var keys = FnGesture()
     let fn = CGEventFlags.maskSecondaryFn
     check(keys.handle(.flagsChanged, code: 63, flags: fn, busy: false, enabled: true).0 == .down, "Fn down")

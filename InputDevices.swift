@@ -48,6 +48,11 @@ enum InputDevices {
         guard var device = resolve(uid, devices: list(), systemDefault: systemDefault) else {
             throw DictationError.message("Selected microphone unavailable. Choose System default. / Выбранный микрофон недоступен. Выберите системный.")
         }
+        // Setting the device already used by a freshly created engine can
+        // trigger an asynchronous configuration notification after start().
+        var current = AudioDeviceID(0)
+        var bytes = UInt32(MemoryLayout<AudioDeviceID>.size)
+        if AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &current, &bytes) == noErr, current == device { return }
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
         guard status == noErr else { throw DictationError.message("Cannot select microphone / Не удалось выбрать микрофон") }
     }

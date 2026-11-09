@@ -21,6 +21,7 @@ final class MicrophoneCapture: @unchecked Sendable {
     var level: Float { lock.lock(); defer { lock.unlock() }; return amplitude }
     var count: Int { lock.lock(); defer { lock.unlock() }; return samples.count }
     func owns(_ object: Any?) -> Bool { (object as? AVAudioEngine) === engine }
+    var engineRunning: Bool { engine.isRunning }
     func start() throws {
         engine = AVAudioEngine()
         let input = engine.inputNode
@@ -61,6 +62,12 @@ final class MicrophoneCapture: @unchecked Sendable {
     }
 }
 
+
+enum AudioConfiguration {
+    static func interrupted(recording: Bool, ownEngine: Bool, running: Bool) -> Bool {
+        recording && ownEngine && !running
+    }
+}
 
 enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, correcting, result, failed }
 
@@ -124,8 +131,13 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         })
         observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { note in
             Task { @MainActor in
-                NSLog("Dictation diagnostic: audio configuration changed, capture=\(self.microphone.owns(note.object)), phase=\(self.phase)")
-                if self.phase == .recording { self.cancel(reason: "audio configuration notification") }
+                let own = self.microphone.owns(note.object)
+                let running = self.microphone.engineRunning
+                NSLog("Dictation diagnostic: audio configuration changed, capture=\(own), running=\(running), phase=\(self.phase)")
+                if AudioConfiguration.interrupted(recording: self.phase == .recording, ownEngine: own, running: running) {
+                    self.timer?.invalidate(); self.timer = nil; _ = self.microphone.stop()
+                    self.fail("Microphone configuration changed. Try recording again. / Конфигурация микрофона изменилась. Повторите запись.")
+                }
             }
         })
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
