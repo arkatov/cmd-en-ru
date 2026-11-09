@@ -20,6 +20,7 @@ final class MicrophoneCapture: @unchecked Sendable {
     private var running = false
     var level: Float { lock.lock(); defer { lock.unlock() }; return amplitude }
     var count: Int { lock.lock(); defer { lock.unlock() }; return samples.count }
+    func owns(_ object: Any?) -> Bool { (object as? AVAudioEngine) === engine }
     func start() throws {
         engine = AVAudioEngine()
         let input = engine.inputNode
@@ -121,8 +122,11 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in self.cancel() }
         })
-        observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
-            Task { @MainActor in if self.phase == .recording { self.cancel() } }
+        observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { note in
+            Task { @MainActor in
+                NSLog("Dictation diagnostic: audio configuration changed, capture=\(self.microphone.owns(note.object)), phase=\(self.phase)")
+                if self.phase == .recording { self.cancel(reason: "audio configuration notification") }
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in if !self.enabled { self.cancel() }; self.updatePanel() }
@@ -140,6 +144,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
     }
     func updatePanel() { panel?.updateVisibility(enabled && !UserDefaults.standard.bool(forKey: "hideDictationBar")) }
     func fnDown() {
+        NSLog("Dictation diagnostic: Fn down, enabled=\(enabled), paused=\(AppControls.shared.paused), phase=\(phase)")
         guard enabled, !AppControls.shared.paused, !busy else { return }
         holding = true; holdDelay?.cancel()
         holdDelay = Task {
@@ -153,6 +158,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         else if !handsFree, phase == .preparing { cancel() }
     }
     func toggle() {
+        NSLog("Dictation diagnostic: toggle, enabled=\(enabled), paused=\(AppControls.shared.paused), phase=\(phase)")
         guard enabled, !AppControls.shared.paused else { return }
         holdDelay?.cancel(); holding = false
         if phase == .recording {
@@ -160,6 +166,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         } else if !busy { handsFree = true; begin() }
     }
     private func begin() {
+        NSLog("Dictation diagnostic: begin, modelsReady=\(SpeechModels.shared.ready), phase=\(phase)")
         guard !busy else { return }
         guard SpeechModels.shared.ready else { holding = false; handsFree = false; showSettings?(); return }
         if IsSecureEventInputEnabled() { fail("Secure Input is active / Защищённый ввод активен"); return }
@@ -172,9 +179,11 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
                 AVCaptureDevice.requestAccess(for: .audio) { continuation.resume(returning: $0) }
             }
             guard generation == id, !Task.isCancelled else { return }
+            NSLog("Dictation diagnostic: microphone permission=\(allowed)")
             guard allowed else { fail("Enable Microphone in System Settings → Privacy & Security / Разрешите Microphone"); return }
             do {
                 try microphone.start(); began = Date(); seconds = 0; phase = .recording
+                NSLog("Dictation diagnostic: recording started")
                 Task { try? await engine.prepare() }
                 scheduleUnload()
                 timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
@@ -233,7 +242,8 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             }
         }
     }
-    func cancel() {
+    func cancel(reason: String = "request") {
+        if busy { NSLog("Dictation diagnostic: cancel, reason=\(reason), phase=\(phase)") }
         generation = UUID(); work?.cancel(); holdDelay?.cancel(); editor?.cancel(); editor = nil
         timer?.invalidate(); timer = nil; _ = microphone.stop(); level = 0; holding = false; handsFree = false
         phase = .idle; result = ""; original = ""; message = ""; panel?.dismissResult()
@@ -284,7 +294,7 @@ struct FnGesture {
         guard hook != nil else { return }
         generation = UUID(); hook?.stop(); hook = nil
         heartbeat?.invalidate(); heartbeat = nil
-        DictationController.shared.keysAvailable = false; DictationController.shared.cancel()
+        DictationController.shared.keysAvailable = false; DictationController.shared.cancel(reason: "keyboard permission lost")
     }
     func refreshSnapshot() {
         let controller = DictationController.shared
@@ -309,7 +319,7 @@ struct FnGesture {
                 let controller = DictationController.shared
                 if decision.fault {
                     controller.keysAvailable = false; controller.inputHookFault = true
-                    controller.cancel(); return
+                    controller.cancel(reason: "input hook fault"); return
                 }
                 let now = DispatchTime.now().uptimeNanoseconds
                 let fresh = now >= input.captured && now - input.captured <= HookRouter.freshness
@@ -319,7 +329,7 @@ struct FnGesture {
                 case .down: controller.fnDown()
                 case .up: controller.fnUp()
                 case .toggle: controller.toggle()
-                case .cancel: controller.cancel()
+                case .cancel: controller.cancel(reason: "keyboard action")
                 case .paste: controller.pasteLast()
                 case nil: break
                 }
