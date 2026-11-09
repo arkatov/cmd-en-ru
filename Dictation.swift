@@ -312,9 +312,8 @@ struct FnGesture {
                     controller.cancel(); return
                 }
                 let now = DispatchTime.now().uptimeNanoseconds
-                guard now >= input.captured, now - input.captured <= HookRouter.freshness else {
-                    controller.cancel(); return
-                }
+                let fresh = now >= input.captured && now - input.captured <= HookRouter.freshness
+                guard fresh || decision.action == .up || decision.action == .cancel else { return }
                 if decision.layout { _ = LayoutCorrection.handle(input) }
                 switch decision.action {
                 case .down: controller.fnDown()

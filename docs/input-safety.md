@@ -1,4 +1,4 @@
-# Input safety — v1.3.3
+# Input safety — v1.3.4
 
 ## Audit finding
 
@@ -25,8 +25,9 @@ kernel-level cause for any particular forced reboot without a hang trace.
 - Snapshot reads use a try-lock. Contention passes input through; the callback
   never waits for a lock owner.
 - Main updates a monotonic heartbeat every 50 ms. At more than 150 ms old,
-  routing passes all input through and resets gesture state. Queued stale actions
-  are also discarded when the UI resumes.
+  routing passes all input through and resets gesture state. Queued stale start/edit actions
+  are discarded when the UI resumes. Unrelated stale input never cancels audio;
+  explicit Fn releases and cancellation actions still reach the controller.
 - A system timeout/user-disable latches the filtering hook off. Background
   permission polling cannot re-arm it. A restart is required.
 - Focused AX elements have a 30 ms messaging timeout; caret queries use 25 ms.

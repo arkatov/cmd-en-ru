@@ -17,6 +17,12 @@ func runInputHookTests() {
         check(!router.route(KeyInput(type: .leftMouseDown, code: 49, flags: [.maskControl,.maskAlternate]), snapshot: snapshot, now: frozen).suppress, "Mouse clicks pass during stalls")
         check(!router.route(space, snapshot: snapshot, now: frozen).suppress, "No intercept while heartbeat is stale")
     }
+    var startupRouter = HookRouter()
+    _ = startupRouter.route(fn, snapshot: snapshot, now: now)
+    let delayedKey = startupRouter.route(KeyInput(type: .keyDown, code: 0, flags: []), snapshot: snapshot, now: frozen)
+    check(delayedKey.action == nil && !delayedKey.suppress, "Microphone startup delay cannot cancel recording")
+    let delayedRelease = startupRouter.route(KeyInput(type: .flagsChanged, code: 63, flags: []), snapshot: snapshot, now: frozen)
+    check(delayedRelease.action == .up && !delayedRelease.suppress, "Delayed Fn release ends hold-to-talk without swallowing input")
     snapshot.heartbeat = frozen
     check(router.route(KeyInput(type: .tapDisabledByTimeout, code: 0, flags: []), snapshot: snapshot, now: frozen).fault, "Timeout is a latched safety fault")
     check(!router.route(space, snapshot: snapshot, now: frozen).suppress, "Timed out hook never auto-rearms")

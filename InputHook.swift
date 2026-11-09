@@ -38,7 +38,6 @@ struct HookDecision {
 struct HookRouter {
     static let freshness: UInt64 = 150_000_000
     private var gesture = FnGesture()
-    private var stale = false
     private var manualHeld: Int64?
     private(set) var faulted = false
     mutating func passThrough() { gesture = FnGesture(); manualHeld = nil }
@@ -49,11 +48,12 @@ struct HookRouter {
             return HookDecision(action: .cancel, fault: true)
         }
         guard now >= snapshot.heartbeat, now - snapshot.heartbeat <= Self.freshness else {
+            // A delayed UI must not turn unrelated input into Cancel. A real
+            // Fn release still ends hold-to-talk after microphone startup.
+            let released = input.type == .flagsChanged && input.code == 63 && !input.flags.contains(.maskSecondaryFn)
             passThrough()
-            defer { stale = true }
-            return HookDecision(action: stale ? nil : .cancel)
+            return HookDecision(action: released ? .up : nil)
         }
-        stale = false
         guard !input.own else { return HookDecision() }
         guard !snapshot.paused, !snapshot.recordingShortcut else { passThrough(); return HookDecision() }
         // Mouse events must always pass through, even if routing is called by a test.
