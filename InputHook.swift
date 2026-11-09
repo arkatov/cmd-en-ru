@@ -132,9 +132,9 @@ final class InputHook: @unchecked Sendable {
             lock.lock(); loop = nil; lock.unlock()
             DispatchQueue.main.async { [ready] in ready(false) }; return
         }
-        // Newly created taps are enabled by Quartz. Disable until a servicing
-        // run loop exists; every failure/stop path invalidates the Mach port.
-        CGEvent.tapEnable(tap: tap, enable: false)
+        // Quartz creates an enabled tap. Attach its source immediately on this
+        // dedicated thread; do not disable/re-enable during startup, which can
+        // enqueue a user-disable notification and trip our safety latch.
         defer {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap); self.tap = nil

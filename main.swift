@@ -91,6 +91,20 @@ if CommandLine.arguments.contains("--self-test") {
     exit(0)
 }
 
+// An explicit live startup regression check. It never consumes keyboard input.
+if CommandLine.arguments.contains("--hook-smoke-test") {
+    var available = false, faulted = false
+    let probe = InputHook(ready: { available = $0 }, deliver: { _, decision in
+        if decision.fault { faulted = true }
+    })
+    probe.update(HookSnapshot(heartbeat: DispatchTime.now().uptimeNanoseconds, paused: true))
+    probe.start()
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    probe.stop()
+    print("Live input hook: \(available && !faulted ? "passed" : "failed")")
+    exit(available && !faulted ? 0 : 1)
+}
+
 // Explicit developer checks: synthetic files/text only, never capture the mic.
 if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), CommandLine.arguments.count > index + 1 {
     let path = CommandLine.arguments[index + 1]
