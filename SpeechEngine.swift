@@ -11,11 +11,7 @@ actor SpeechEngine {
         while inUse { try await Task.sleep(nanoseconds: 20_000_000) }
         try Task.checkCancellation(); inUse = true
         defer { inUse = false }
-        if !verified { try await SpeechModels.shared.verify(); verified = true }
-        if whisper == nil {
-            let path = await SpeechModels.shared.whisper.path
-            whisper = try await WhisperKit(modelFolder: path, verbose: false, logLevel: .none, prewarm: false, load: true, download: false)
-        }
+        try await load()
         try Task.checkCancellation()
         let options = DecodingOptions(language: language, temperatureFallbackCount: 2,
             usePrefillPrompt: true, detectLanguage: language == nil, skipSpecialTokens: true,
@@ -23,6 +19,21 @@ actor SpeechEngine {
         let results = try await whisper!.transcribe(audioArray: samples, decodeOptions: options)
         try Task.checkCancellation()
         return (results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines), results.first?.language ?? "ru")
+    }
+    // Overlap model verification/loading with recording instead of waiting for
+    // release of Fn. The same serial gate prevents duplicate concurrent loads.
+    func prepare() async throws {
+        while inUse { try await Task.sleep(nanoseconds: 20_000_000) }
+        try Task.checkCancellation(); inUse = true
+        defer { inUse = false }
+        try await load()
+    }
+    private func load() async throws {
+        if !verified { try await SpeechModels.shared.verify(); verified = true }
+        if whisper == nil {
+            let path = await SpeechModels.shared.whisper.path
+            whisper = try await WhisperKit(modelFolder: path, verbose: false, logLevel: .none, prewarm: false, load: true, download: false)
+        }
     }
     func unload() { if !inUse { whisper = nil; verified = false } }
 }

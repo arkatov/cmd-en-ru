@@ -85,6 +85,7 @@ if CommandLine.arguments.contains("--self-test") {
     check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
     runDictationTests()
+    MainActor.assumeIsolated { runLayoutCorrectionTests() }
     print("All gesture tests passed")
     exit(0)
 }
@@ -95,8 +96,13 @@ if let index = CommandLine.arguments.firstIndex(of: "--transcribe-file"), Comman
     Task { @MainActor in
         do {
             let samples = try AudioProcessor.loadAudioAsFloatArray(fromPath: path)
+            let engine = SpeechEngine()
+            if CommandLine.arguments.contains("--warm") {
+                let began = Date(); try await engine.prepare()
+                print("Model preparation: \(String(format: "%.2f", Date().timeIntervalSince(began)))s")
+            }
             let start = Date()
-            let (text, language) = try await SpeechEngine().transcribe(samples, language: nil)
+            let (text, language) = try await engine.transcribe(samples, language: nil)
             print("Language: \(language) · \(String(format: "%.2f", Date().timeIntervalSince(start)))s\n\(text)")
             exit(0)
         } catch { print(error.localizedDescription); exit(1) }

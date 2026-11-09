@@ -10,7 +10,7 @@ A lightweight macOS app that switches between English and Russian with the Comma
 
 - Tap Left Command alone for English or Right Command alone for Russian. Regular keyboard shortcuts are preserved.
 - A blue dot means EN; a red dot means RU. Adjust its size and vertical position with a live size preview.
-- The interface follows the active EN/RU keyboard layout automatically.
+- Choose English or Russian in Settings; keyboard layout changes do not change the interface.
 - Menu bar controls include pause, indicator visibility, launch at login, settings, permissions, and About.
 - Settings are saved automatically. Close the window with the close button or Cmd+W.
 
@@ -43,7 +43,7 @@ correction can still make mistakes; review important names and numbers.
 
 Enable **System Settings → Privacy & Security → Input Monitoring** for layout switching. The caret indicator also requires **Accessibility**.
 
-The app does not record keystrokes or read surrounding text. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
+The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads only the selection (up to 4096 units). This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
 
 Some editors do not expose caret coordinates: the indicator may be unavailable or follow with a delay. Secure Input may prevent switching and indicator updates. The app does not recolor the system caret.
 
@@ -83,6 +83,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.3
+
+Compact settings with separate Indicator, Dictation and Layout correction pages. Manual UI language, matching dot sliders, optional local EN/RU word correction during typing, and Control+Option+Space selection conversion. Speech model preparation overlaps recording to reduce the wait after release. Safari dictation uses the normal paste path with clipboard restoration. Auto correction starts disabled, excludes secure fields and common developer tools, and requires EN/RU macOS dictionaries and accessible selection ranges.
+
 #### v1.2
 Local multilingual dictation with Fn controls, optional Qwen text correction,
 automatic Telegram chat formatting, dictionary, verified model downloads, an
@@ -108,7 +112,7 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 
 - Короткое одиночное нажатие левого Command выбирает английский, правого — русский. Обычные сочетания клавиш сохраняются.
 - Синяя точка возле курсора означает EN, красная — RU. Размер и вертикальное положение настраиваются с предпросмотром.
-- Интерфейс автоматически переключается между русским и английским вслед за раскладкой.
+- Язык интерфейса выбирается в настройках и не зависит от раскладки.
 - Меню в строке состояния: пауза, отображение точки, запуск при входе, настройки, разрешения и About.
 - Настройки сохраняются автоматически. Окно закрывается крестиком или Cmd+W.
 
@@ -140,7 +144,7 @@ Press 🌐 key to → Do Nothing**. Используется системный 
 
 Для переключения раскладки включите приложение в **System Settings → Privacy & Security → Input Monitoring**. Для точки возле курсора также требуется **Accessibility**.
 
-Приложение не сохраняет нажатия и не читает окружающий текст. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
+Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает только выделение (до 4096 единиц). Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
 
 Некоторые редакторы не сообщают координаты курсора; в них точка может отсутствовать или перемещаться с задержкой. При Secure Input переключение и индикатор могут быть недоступны. Цвет системного текстового курсора приложение не меняет.
 
@@ -179,6 +183,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.3
+
+Компактные настройки: отдельные разделы индикатора, диктовки и исправления раскладки. Ручной выбор языка интерфейса и одинаковые ползунки точек. Локальное исправление EN/RU во время набора и преобразование выделения по Control+Option+Space. Подготовка речевой модели начинается во время записи, сокращая ожидание после отпускания Fn. В Safari диктовка вставляется через обычную вставку с восстановлением буфера. Автоисправление выключено по умолчанию, исключает защищённые поля и распространённые инструменты разработки; нужны словари EN/RU macOS и доступное выделение.
 
 #### v1.2
 Локальная многоязычная диктовка с Fn, корректор Qwen, автоматический режим чата

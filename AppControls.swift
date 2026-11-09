@@ -31,8 +31,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
     ]
     func localized(_ text: String) -> String { russian ? Self.translations[text] ?? text : text }
     func refreshLanguage() {
-        let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-        let next = languages(source).contains { $0 == "ru" || $0.hasPrefix("ru-") }
+        let next = UserDefaults.standard.string(forKey: "interfaceLanguage") == "ru"
         MainActor.assumeIsolated { UILanguage.shared.russian = next }
         guard next != russian else { return }
         russian = next
@@ -57,6 +56,7 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
     var offset: Double { UserDefaults.standard.object(forKey: "dotOffset") as? Double ?? -14 }
 
     func start() {
+        UserDefaults.standard.register(defaults: ["interfaceLanguage": "en"])
         NSApp.applicationIconImage = bundledIcon
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"), let image = NSImage(contentsOf: url) {
@@ -67,8 +67,8 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
         let menu = NSMenu(); menu.delegate = self; statusItem.menu = menu
         rebuildMenu()
         refreshLanguage()
-        languageObserver = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshLanguage() }
         closeShortcut = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53, MainActor.assumeIsolated({ DictationController.shared.busy }) {
@@ -122,12 +122,12 @@ final class AppControls: NSObject, NSMenuDelegate, NSWindowDelegate {
     @objc func showDictation() { showPage("dictation") }
     private func showPage(_ page: String) {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 710), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 660), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.title = localized("CMD En-Ru Settings"); w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
             w.standardWindowButton(.miniaturizeButton)?.isHidden = true
             w.standardWindowButton(.zoomButton)?.isHidden = true
             w.isReleasedWhenClosed = false; w.delegate = self
-            w.minSize = NSSize(width: 840, height: 660); window = w
+            w.minSize = NSSize(width: 760, height: 600); window = w
         }
         window?.contentView = NSHostingView(rootView: SettingsShell(selection: page))
         window?.center(); window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)

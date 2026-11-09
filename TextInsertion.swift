@@ -1,0 +1,136 @@
+import Cocoa
+import ApplicationServices
+import Carbon
+
+// Selection is optional: WebKit's editable elements do not consistently expose
+// AXSelectedTextRange. Field identity and window identity remain mandatory checks.
+struct InsertionTarget {
+    let pid: pid_t
+    let bundleID: String
+    let element: AXUIElement
+    let window: AXUIElement?
+    let range: CFTypeRef?
+
+    static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+    static func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+    @MainActor static func capture() -> InsertionTarget? {
+        guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != getpid() else { return nil }
+        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(appElement, 0.25)
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        // The system-wide broker can resolve WebKit's remote focused element.
+        let candidates = [axElement(attribute(system, kAXFocusedUIElementAttribute)),
+                          axElement(attribute(appElement, kAXFocusedUIElementAttribute))].compactMap { $0 }
+        guard let element = candidates.first(where: allowed) else { return nil }
+        return InsertionTarget(pid: app.processIdentifier, bundleID: app.bundleIdentifier ?? "", element: element,
+            window: axElement(attribute(appElement, kAXFocusedWindowAttribute)),
+            range: attribute(element, kAXSelectedTextRangeAttribute))
+    }
+    static func allowed(_ element: AXUIElement) -> Bool {
+        guard attribute(element, kAXSubroleAttribute) as? String != "AXSecureTextField",
+              attribute(element, kAXEnabledAttribute) as? Bool != false else { return false }
+        let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+        return editableRole(role, explicitlyEditable: attribute(element, "AXEditable") as? Bool == true)
+    }
+    static func editableRole(_ role: String, explicitlyEditable: Bool) -> Bool {
+        ["AXTextField", "AXTextArea", "AXComboBox"].contains(role)
+            || (explicitlyEditable && ["AXWebArea", "AXGroup"].contains(role))
+    }
+    static func sameSelection(_ a: CFTypeRef?, _ b: CFTypeRef?) -> Bool {
+        switch (a,b) {
+        case (nil,nil): return true
+        case let (a?,b?): return CFEqual(a,b)
+        default: return false
+        }
+    }
+    @MainActor func stillFocused(compareSelection: Bool = true) -> Bool {
+        guard let now = Self.capture(), now.pid == pid, CFEqual(element, now.element), (!compareSelection || Self.sameSelection(range, now.range)) else { return false }
+        return Self.sameSelection(window, now.window)
+    }
+    @MainActor func insert(_ text: String) -> Bool {
+        guard !text.isEmpty, stillFocused() else { return false }
+        if ["com.apple.Safari", "com.apple.SafariTechnologyPreview"].contains(bundleID) {
+            // Paste follows WebKit's normal editing path, including DOM input events.
+            // AX setters may report success without updating a web editor's state.
+            return ClipboardPaste.insert(text, into: self)
+        }
+        var settable: DarwinBoolean = false
+        if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
+           AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success { return true }
+        for (index, part) in Self.unicodeChunks(text).enumerated() {
+            guard stillFocused(compareSelection: index == 0), let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return false }
+            down.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
+            up.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
+            down.flags = []; up.flags = []; down.postToPid(pid); up.postToPid(pid)
+        }
+        return true
+    }
+    static func unicodeChunks(_ text: String) -> [[UniChar]] {
+        let units = Array(text.utf16); var index = 0; var parts: [[UniChar]] = []
+        while index < units.count {
+            var end = min(units.count, index + 180)
+            if end < units.count && (0xD800...0xDBFF).contains(units[end - 1]) { end -= 1 }
+            parts.append(Array(units[index..<end])); index = end
+        }
+        return parts
+    }
+}
+
+struct PasteboardSnapshot {
+    let items: [NSPasteboardItem]
+    init?(_ board: NSPasteboard) {
+        var copied: [NSPasteboardItem] = []; var bytes = 0
+        for item in board.pasteboardItems ?? [] {
+            let clone = NSPasteboardItem()
+            for type in item.types {
+                guard let data = item.data(forType: type) else { return nil }
+                bytes += data.count
+                guard bytes <= 16 * 1024 * 1024 else { return nil }
+                clone.setData(data, forType: type)
+            }
+            copied.append(clone)
+        }
+        items = copied
+    }
+    func restore(_ board: NSPasteboard, ifChangeCount count: Int) {
+        guard board.changeCount == count else { return }
+        board.clearContents()
+        if !items.isEmpty { board.writeObjects(items) }
+    }
+}
+
+@MainActor enum ClipboardPaste {
+    private static var pending: (PasteboardSnapshot, Int, DispatchWorkItem)?
+    static func restorePending() {
+        guard let (snapshot,count,job) = pending else { return }
+        pending = nil; job.cancel(); snapshot.restore(.general, ifChangeCount: count)
+    }
+    static func insert(_ text: String, into target: InsertionTarget) -> Bool {
+        restorePending()
+        let board = NSPasteboard.general
+        guard let snapshot = PasteboardSnapshot(board), target.stillFocused(),
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
+        let item = NSPasteboardItem(); item.setString(text, forType: .string)
+        item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        board.clearContents()
+        guard board.writeObjects([item]) else { snapshot.restore(board, ifChangeCount: board.changeCount); return false }
+        let count = board.changeCount
+        guard target.stillFocused() else { snapshot.restore(board, ifChangeCount: count); return false }
+        down.flags = .maskCommand; up.flags = .maskCommand
+        down.postToPid(target.pid); up.postToPid(target.pid)
+        let job = DispatchWorkItem { MainActor.assumeIsolated { restorePending() } }
+        pending = (snapshot,count,job)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: job)
+        return true
+    }
+}

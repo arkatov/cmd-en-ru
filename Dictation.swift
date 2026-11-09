@@ -6,7 +6,7 @@ import Carbon
 
 @MainActor final class UILanguage: ObservableObject {
     static let shared = UILanguage()
-    @Published var russian = false
+    @Published var russian = UserDefaults.standard.string(forKey: "interfaceLanguage") == "ru"
     func text(_ en: String, _ ru: String) -> String { russian ? ru : en }
 }
 
@@ -57,51 +57,6 @@ final class MicrophoneCapture: @unchecked Sendable {
     }
 }
 
-struct InsertionTarget {
-    let pid: pid_t
-    let element: AXUIElement
-    let range: CFTypeRef
-    static func capture() -> InsertionTarget? {
-        guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != getpid() else { return nil }
-        let ax = AXUIElementCreateApplication(app.processIdentifier)
-        var focus: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(ax, kAXFocusedUIElementAttribute as CFString, &focus) == .success,
-              let focus, CFGetTypeID(focus) == AXUIElementGetTypeID() else { return nil }
-        let element = focus as! AXUIElement
-        guard allowed(element) else { return nil }
-        var range: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &range) == .success, let range else { return nil }
-        return InsertionTarget(pid: app.processIdentifier, element: element, range: range)
-    }
-    static func allowed(_ element: AXUIElement) -> Bool {
-        var subrole: CFTypeRef?; var role: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
-        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-        guard (subrole as? String) != "AXSecureTextField" else { return false }
-        return ["AXTextField", "AXTextArea", "AXComboBox"].contains(role as? String ?? "")
-    }
-    func insert(_ text: String) -> Bool {
-        guard let now = Self.capture(), now.pid == pid, CFEqual(element, now.element), CFEqual(range, now.range) else { return false }
-        var settable: DarwinBoolean = false
-        if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
-           AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success { return true }
-        // Unicode events do not alter the clipboard and remain independent of layout.
-        let units = Array(text.utf16); var index = 0
-        while index < units.count {
-            var end = min(units.count, index + 180)
-            if end < units.count && (0xD800...0xDBFF).contains(units[end - 1]) { end -= 1 }
-            let part = Array(units[index..<end])
-            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else { return false }
-            down.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
-            up.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part)
-            down.flags = []; up.flags = []; down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
-            index = end
-        }
-        return true
-    }
-}
 
 enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, correcting, result, failed }
 
@@ -157,7 +112,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             MainActor.assumeIsolated { self.refreshPermissions() }
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.cancel() }
+            MainActor.assumeIsolated { ClipboardPaste.restorePending(); self.cancel() }
         })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in self.cancel() }
@@ -216,6 +171,8 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             guard allowed else { fail("Enable Microphone in System Settings → Privacy & Security / Разрешите Microphone"); return }
             do {
                 try microphone.start(); began = Date(); seconds = 0; phase = .recording
+                Task { try? await engine.prepare() }
+                scheduleUnload()
                 timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                     Task { @MainActor in self?.tick() }
                 }
@@ -254,10 +211,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
                 if TextSafety.useChat(mode: UserDefaults.standard.string(forKey: "chatMode") ?? "auto", bundleID: targetBundleID) { final = TextSafety.chat(final) }
                 result = final; lastTranscript = final
                 if target?.insert(final) == true { phase = .idle } else { phase = .result; panel?.showResult() }
-                unloadTask = Task {
-                    try? await Task.sleep(nanoseconds: 120_000_000_000)
-                    if !Task.isCancelled { await engine.unload() }
-                }
+                scheduleUnload()
             } catch is CancellationError { } catch {
                 guard generation == id, !Task.isCancelled else { return }
                 message = error.localizedDescription
@@ -266,10 +220,20 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             }
         }
     }
+    private func scheduleUnload() {
+        unloadTask?.cancel()
+        unloadTask = Task {
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            if !Task.isCancelled {
+                if busy { scheduleUnload() } else { await engine.unload() }
+            }
+        }
+    }
     func cancel() {
         generation = UUID(); work?.cancel(); holdDelay?.cancel(); editor?.cancel(); editor = nil
         timer?.invalidate(); timer = nil; _ = microphone.stop(); level = 0; holding = false; handsFree = false
         phase = .idle; result = ""; original = ""; message = ""; panel?.dismissResult()
+        scheduleUnload()
     }
     func pasteLast() {
         guard !busy, !lastTranscript.isEmpty else { return }
@@ -330,6 +294,7 @@ struct FnGesture {
                     keys.gesture = FnGesture(); controller.cancel()
                     if let tap = keys.tap { CGEvent.tapEnable(tap: tap, enable: true) }; return Unmanaged.passUnretained(event)
                 }
+                if LayoutCorrection.handle(type, event) { return nil }
                 let (action, suppress) = keys.gesture.handle(type, code: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
                     busy: controller.busy, enabled: controller.enabled && !AppControls.shared.paused, repeatKey: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
                 switch action {
