@@ -55,3 +55,19 @@ and text-insertion checks in another application.
 A slow Accessibility server can still delay this app's UI temporarily. The
 keyboard filter is designed to stop intercepting in that situation; the tests
 are not a guarantee against unrelated OS, driver or WindowServer hangs.
+
+## Dictation regression checks — v1.3.4
+
+- Reproduced cancellation by unrelated input after a stale heartbeat in the old
+  router; the revised router passes that case and still delivers Fn release.
+- Lifecycle diagnostics isolated a real startup configuration notification while
+  the microphone was already running. A running capture must survive that
+  notification; another audio engine must not interrupt it.
+- `--microphone-smoke-test` captured 46,255 frames over three seconds with the
+  engine still running. It retains no recording or transcript.
+- The installed application's Test dictation remained in Listening after the
+  startup notification. Physical Fn, speech, release and automatic insertion
+  were then confirmed end to end in TextEdit.
+
+Lifecycle diagnostics contain phase names, boolean states and cancellation
+reasons only, never recorded samples or recognized text.
