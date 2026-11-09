@@ -13,7 +13,7 @@ import Carbon
 // Callback runs on the audio thread. Shared audio storage is bounded and locked;
 // no UI or inference work is performed in the tap.
 final class MicrophoneCapture: @unchecked Sendable {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let lock = NSLock()
     private var samples: [Float] = []
     private var amplitude: Float = 0
@@ -21,7 +21,10 @@ final class MicrophoneCapture: @unchecked Sendable {
     var level: Float { lock.lock(); defer { lock.unlock() }; return amplitude }
     var count: Int { lock.lock(); defer { lock.unlock() }; return samples.count }
     func start() throws {
+        engine = AVAudioEngine()
         let input = engine.inputNode
+        guard let unit = input.audioUnit else { throw DictationError.message("Microphone unavailable / Микрофон недоступен") }
+        try InputDevices.apply(to: unit, uid: UserDefaults.standard.string(forKey: "dictationMicrophone") ?? "system")
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0,
               let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
@@ -285,7 +288,7 @@ struct FnGesture {
     }
     func start() {
         guard tap == nil, AXIsProcessTrusted() else { return }
-        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp]
+        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, _ in
             MainActor.assumeIsolated {
@@ -294,6 +297,7 @@ struct FnGesture {
                     keys.gesture = FnGesture(); controller.cancel()
                     if let tap = keys.tap { CGEvent.tapEnable(tap: tap, enable: true) }; return Unmanaged.passUnretained(event)
                 }
+                if ShortcutRecorder.shared.recording { return Unmanaged.passUnretained(event) }
                 if LayoutCorrection.handle(type, event) { return nil }
                 let (action, suppress) = keys.gesture.handle(type, code: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
                     busy: controller.busy, enabled: controller.enabled && !AppControls.shared.paused, repeatKey: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)

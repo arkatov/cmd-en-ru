@@ -43,7 +43,7 @@ correction can still make mistakes; review important names and numbers.
 
 Enable **System Settings → Privacy & Security → Input Monitoring** for layout switching. The caret indicator also requires **Accessibility**.
 
-The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads only the selection (up to 4096 units). This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
+The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads only the selection (up to 4096 units). If a web editor does not support range reads, the focused field (up to 32768 UTF-16 units) is read transiently to extract that range. This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
 
 Some editors do not expose caret coordinates: the indicator may be unavailable or follow with a delay. Secure Input may prevent switching and indicator updates. The app does not recolor the system caret.
 
@@ -82,6 +82,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Versions
+
+#### v1.3.1
+
+Unified IINA-inspired settings components, aligned headings, full-row navigation clicks, consistent dropdowns and switches, green permission statuses and dictionary examples. Selection conversion has a configurable, monospaced shortcut button. Dictation can use System default (initial setting) or a specific microphone without changing the system input. Layout correction starts with unambiguous three-letter fragments, supports title case and short words such as `ащщв → food`, and accommodates asynchronous selection updates and web-editor range APIs.
 
 #### v1.3
 
@@ -144,7 +148,7 @@ Press 🌐 key to → Do Nothing**. Используется системный 
 
 Для переключения раскладки включите приложение в **System Settings → Privacy & Security → Input Monitoring**. Для точки возле курсора также требуется **Accessibility**.
 
-Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает только выделение (до 4096 единиц). Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
+Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает только выделение (до 4096 единиц). Если веб-редактор не поддерживает чтение диапазона, текст текущего поля (до 32768 единиц UTF-16) кратковременно читается для извлечения нужного фрагмента. Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
 
 Некоторые редакторы не сообщают координаты курсора; в них точка может отсутствовать или перемещаться с задержкой. При Secure Input переключение и индикатор могут быть недоступны. Цвет системного текстового курсора приложение не меняет.
 
@@ -183,6 +187,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.3.1
+
+Единый стиль настроек по образцу IINA: выравнивание заголовков, кликабельная строка меню целиком, одинаковые списки и переключатели, зелёные статусы разрешений, примеры словаря диктовки. Сочетание преобразования выделения настраивается нажатием на кнопку с моноширинной подписью. Добавлен выбор микрофона: системный по умолчанию или конкретное устройство без изменения системного ввода. Исправление раскладки начинается с однозначных фрагментов от трёх букв, поддерживает начальную заглавную и короткие слова вроде `ащщв → food`. Учтены асинхронное выделение и альтернативные способы чтения текста веб-редакторов.
 
 #### v1.3
 

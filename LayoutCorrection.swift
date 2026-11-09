@@ -2,8 +2,8 @@ import Cocoa
 import Carbon
 import ApplicationServices
 
-// No key log or retained word buffer: read at most the preceding 64 UTF-16 units
-// during typing, and only when the user enables automatic correction.
+// No key log or retained word buffer. Prefer bounded range reads; web-editor
+// fallback can briefly read the focused field (up to 32768 UTF-16 units).
 enum LayoutText {
     static let english = Array("`qwertyuiop[]asdfghjkl;'zxcvbnm,./")
     static let russian = Array("ёйцукенгшщзхъфывапролджэячсмитьбю.")
@@ -19,12 +19,13 @@ enum LayoutText {
     }
     static func eligible(_ word: String) -> Bool {
         guard (3...40).contains(word.count) else { return false }
-        let scalars = word.unicodeScalars
+        guard word != word.uppercased(), word.dropFirst().allSatisfy({ !$0.isUppercase }) else { return false }
+        let scalars = word.lowercased().unicodeScalars
         return scalars.allSatisfy { (97...122).contains($0.value) } || scalars.allSatisfy { (0x430...0x44f).contains($0.value) || $0.value == 0x451 }
     }
     static func candidate(_ word: String, known: (String, String) -> Bool) -> String? {
         guard eligible(word) else { return nil }
-        let english = word.unicodeScalars.allSatisfy { (97...122).contains($0.value) }
+        let english = word.lowercased().unicodeScalars.allSatisfy { (97...122).contains($0.value) }
         let converted = convert(word)
         guard !known(word, english ? "en" : "ru"), known(converted, english ? "ru" : "en") else { return nil }
         return converted
@@ -34,13 +35,14 @@ enum LayoutText {
 @MainActor enum LayoutCorrection {
     static let excluded = ["com.apple.Terminal", "com.googlecode.iterm2", "com.microsoft.VSCode", "com.apple.dt.Xcode", "dev.zed.Zed", "com.jetbrains."]
     private static var pending: DispatchWorkItem?
+    private static var inputGeneration: UInt64 = 0
     static func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         guard !AppControls.shared.paused, !DictationController.shared.busy,
               event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return false }
-        if type == .keyDown { pending?.cancel(); pending = nil }
+        if type == .keyDown || [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { inputGeneration &+= 1; pending?.cancel(); pending = nil }
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         let modifiers = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskShift])
-        if code == 49, modifiers == [.maskControl, .maskAlternate] {
+        if LayoutShortcut.current.matches(code: code, flags: event.flags) {
             if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 DispatchQueue.main.async { convertSelection() }
             }
@@ -69,22 +71,52 @@ enum LayoutText {
     static func text(_ target: InsertionTarget, range: CFRange) -> String? {
         var range = range; guard let value = AXValueCreate(.cfRange, &range) else { return nil }
         var output: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(target.element, kAXStringForRangeParameterizedAttribute as CFString, value, &output) == .success else { return nil }
-        return output as? String
+        if AXUIElementCopyParameterizedAttributeValue(target.element, kAXStringForRangeParameterizedAttribute as CFString, value, &output) == .success,
+           let string = output as? String, string.utf16.count == range.length { return string }
+        // Some web editors expose attributed ranges or AXValue instead of
+        // AXStringForRange. Never read an unbounded document as a fallback.
+        output = nil
+        if AXUIElementCopyParameterizedAttributeValue(target.element, kAXAttributedStringForRangeParameterizedAttribute as CFString, value, &output) == .success,
+           let string = (output as? NSAttributedString)?.string, string.utf16.count == range.length { return string }
+        if let count = InsertionTarget.attribute(target.element, kAXNumberOfCharactersAttribute) as? Int, count > 32768 { return nil }
+        guard let full = InsertionTarget.attribute(target.element, kAXValueAttribute) as? String else { return nil }
+        return slice(full, range: range)
     }
+    static func slice(_ text: String, range: CFRange) -> String? {
+        guard text.utf16.count <= 32768, range.location >= 0, range.length >= 0,
+              range.location <= text.utf16.count, range.length <= text.utf16.count - range.location,
+              let bounds = Range(NSRange(location: range.location, length: range.length), in: text) else { return nil }
+        let units = text as NSString
+        for offset in [range.location, range.location + range.length] where offset > 0 && offset < units.length {
+            if (0xDC00...0xDFFF).contains(units.character(at: offset)) && (0xD800...0xDBFF).contains(units.character(at: offset - 1)) { return nil }
+        }
+        return String(text[bounds])
+    }
+
     static func replace(_ target: InsertionTarget, range: CFRange, expected: String, replacement: String) {
         guard target.stillFocused(), text(target, range: range) == expected else { return }
         var range = range
         guard let value = AXValueCreate(.cfRange, &range),
-              AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
-              let selected = InsertionTarget.capture(), selected.pid == target.pid, CFEqual(selected.element, target.element),
-              InsertionTarget.sameSelection(value, selected.range) else { return }
-        if selected.insert(replacement) {
-            choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
-        } else if selected.stillFocused(), let original = target.range {
-            AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, original)
+              AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, value) == .success else { return }
+        let stamp = inputGeneration
+        Task { @MainActor in
+            for attempt in 0..<5 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
+                guard inputGeneration == stamp, target.stillFocused(compareSelection: false),
+                      text(target, range: range) == expected else { return }
+                guard let selected = InsertionTarget.capture(), InsertionTarget.sameSelection(value, selected.range) else { continue }
+                // Paste uses the app's normal editing/undo path. A successful AX
+                // setter alone does not prove a React/contenteditable state update.
+                if ClipboardPaste.insert(replacement, into: selected) {
+                    choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
+                } else if selected.stillFocused(), let original = target.range {
+                    AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, original)
+                }
+                return
+            }
         }
     }
+
     static func convertSelection() {
         guard let target = InsertionTarget.capture(), let range = selection(target), (1...4096).contains(range.length),
               let original = text(target, range: range) else { return }
@@ -100,7 +132,7 @@ enum LayoutText {
         let word = String(body.split(whereSeparator: { $0.isWhitespace }).last ?? "")
         // Never convert a truncated token at the start of the bounded window.
         guard word.utf16.count < body.utf16.count || start == 0 else { return }
-        guard terminated || word.count >= 5 else { return }
+        guard word.count >= 3 else { return }
         let checker = NSSpellChecker.shared
         let available = checker.availableLanguages
         func known(_ word: String, _ language: String) -> Bool {
