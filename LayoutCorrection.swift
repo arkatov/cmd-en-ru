@@ -38,12 +38,17 @@ enum LayoutText {
     static func eligible(_ word: String) -> Bool {
         guard (3...40).contains(word.count) else { return false }
         guard word != word.uppercased(), word.dropFirst().allSatisfy({ !$0.isUppercase }) else { return false }
-        let scalars = word.lowercased().unicodeScalars
-        return scalars.allSatisfy { (97...122).contains($0.value) } || scalars.allSatisfy { (0x430...0x44f).contains($0.value) || $0.value == 0x451 }
+        let lower = word.lowercased()
+        let russian = lower.unicodeScalars.allSatisfy { (0x430...0x44f).contains($0.value) || $0.value == 0x451 }
+        // In the EN layout these physical letter keys produce punctuation:
+        // ` [ ] ; ' , .  →  ё х ъ ж э б ю. Slash maps to punctuation, not a letter.
+        let englishKeys = lower.allSatisfy { english.dropLast().contains($0) }
+            && lower.unicodeScalars.contains { (97...122).contains($0.value) }
+        return russian || englishKeys
     }
     static func candidate(_ word: String, known: (String, String) -> Bool) -> String? {
         guard eligible(word) else { return nil }
-        let english = word.lowercased().unicodeScalars.allSatisfy { (97...122).contains($0.value) }
+        let english = word.lowercased().unicodeScalars.contains { (97...122).contains($0.value) }
         let converted = convert(word)
         guard !known(word, english ? "en" : "ru"), known(converted, english ? "ru" : "en") else { return nil }
         return converted
@@ -212,8 +217,12 @@ enum LayoutText {
         }
         // Both dictionaries must be installed; unknown source language is not
         // evidence of a layout mistake.
-        guard ["en", "ru"].allSatisfy({ prefix in available.contains { $0 == prefix || $0.hasPrefix(prefix + "_") || $0.hasPrefix(prefix + "-") } }),
-              let replacement = LayoutText.candidate(word, known: known) else { return }
+        guard ["en", "ru"].allSatisfy({ prefix in available.contains { $0 == prefix || $0.hasPrefix(prefix + "_") || $0.hasPrefix(prefix + "-") } }) else { return }
+        let replacement = LayoutText.candidate(word, known: known) ?? SpellingCorrection.candidate(word, completed: terminated,
+            known: { known($0, "ru") },
+            guesses: { checker.guesses(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) ?? [] },
+            preferred: { checker.correction(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) })
+        guard let replacement else { return }
         replace(target, range: token.range, expected: token.original, replacement: replacement + token.suffix)
     }
 }

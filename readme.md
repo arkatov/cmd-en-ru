@@ -12,7 +12,7 @@ A lightweight macOS utility for Command-key EN/RU switching, a caret language in
 - A blue dot means EN; a red dot means RU. Adjust its size and vertical position with a live size preview.
 - Choose English or Russian in Settings; keyboard layout changes do not change the interface.
 - Menu bar controls include pause, indicator visibility, launch at login, settings, permissions, and About.
-- Layout correction is optional. Its configurable shortcut converts the selection, or selects and converts all text in the focused input when there is no selection.
+- Keyboard layout and Russian spelling correction are optional. Spelling changes apply after Space; ambiguous suggestions are preserved. The configurable shortcut converts the selection, or selects and converts all text in the focused input when there is no selection.
 - Settings are saved automatically. Close the window with the close button or Cmd+W.
 
 ### Local dictation
@@ -83,6 +83,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Versions
+
+#### v1.3.5
+
+Added local Russian spelling correction after Space: `карова → корова`, `изза → из-за`, `изпод → из-под`, `понад → по-над`. Suggestions are ranked by spelling distance; ambiguous guesses are preserved. No additional model or runtime dependency is required.
+
+Automatic layout correction now recognizes Russian letters typed with EN punctuation keys: `jib,rf → ошибка`, `[kt, → хлеб`, `;bpym → жизнь`. Both source and target are still checked against macOS dictionaries; punctuation alone, mixed scripts, emails and unknown conversions are preserved.
 
 #### v1.3.4
 
@@ -201,6 +207,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.3.5
+
+Добавлено локальное исправление русской орфографии после пробела: `карова → корова`, `изза → из-за`, `изпод → из-под`, `понад → по-над`. Подсказки ранжируются по близости написания; неоднозначные варианты сохраняются. Дополнительные модели и зависимости не нужны.
+
+Автоматическое исправление учитывает русские буквы на клавишах пунктуации EN: `jib,rf → ошибка`, `[kt, → хлеб`, `;bpym → жизнь`. Проверка обоих языков по словарям macOS сохранена; знаки без букв, смешанные алфавиты, почта и неизвестные преобразования не заменяются.
 
 #### v1.3.4
 

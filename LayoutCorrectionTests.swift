@@ -7,12 +7,21 @@ import Cocoa
     check(LayoutText.convert("Ghbdtn") == "Привет", "Layout preserves case")
     check(LayoutText.convert("руддщ") == "hello", "RU to EN")
     check(LayoutText.convert("hello 123") == "руддщ 123", "Numbers unchanged")
-    let vocabulary: [String: Set<String>] = ["en": ["hello", "test", "food"], "ru": ["привет", "при", "тест"]]
+    let vocabulary: [String: Set<String>] = ["en": ["hello", "test", "food"], "ru": ["привет", "при", "тест", "ошибка", "будет", "хлеб", "жизнь", "это", "юля", "ёжик"]]
     func known(_ word: String, _ language: String) -> Bool { vocabulary[language]?.contains(word) == true }
     check(LayoutText.candidate("ghb", known: known) == "при", "Unambiguous prefix corrects before word completion")
     check(LayoutText.candidate("ghbdtn", known: known) == "привет", "Wrong layout detected")
     check(LayoutText.candidate("ащщв", known: known) == "food", "Short RU wrong-layout word")
     check(LayoutText.candidate("Ghbdtn", known: { known($0.lowercased(), $1) }) == "Привет", "Title-case correction")
+    let punctuationWords = ["jib,rf": "ошибка", ",eltn": "будет", "[kt,": "хлеб", ";bpym": "жизнь", "'nj": "это", ".kz": "юля", "`;br": "ёжик"]
+    for (typed, expected) in punctuationWords {
+        check(LayoutText.candidate(typed, known: known) == expected, "Physical punctuation key maps to a Russian letter: " + typed)
+    }
+    check(LayoutText.candidate("Jib,rf", known: { known($0.lowercased(), $1) }) == "Ошибка", "Punctuation word preserves title case")
+    check(LayoutText.candidate("helloпривет", known: known) == nil, "Mixed scripts are not mistaken for a keyboard layout")
+    check(LayoutText.candidate("...", known: known) == nil, "Punctuation alone is preserved")
+    check(LayoutText.candidate("hello,world", known: known) == nil, "Ordinary punctuation is not a correction by itself")
+    check(LayoutText.candidate("name@example.com", known: known) == nil, "Email is preserved")
     check(LayoutCorrection.slice("a😀food", range: CFRange(location: 3, length: 4)) == "food", "Web field UTF16 fallback")
     check(LayoutCorrection.slice("a😀", range: CFRange(location: 1, length: 1)) == nil, "Split surrogate rejected")
     check(LayoutCorrection.slice("abc", range: CFRange(location: Int.max, length: 1)) == nil, "Invalid web ranges rejected")
@@ -35,6 +44,32 @@ import Cocoa
         }
         check(LayoutText.candidate("ghbdtn", known: nativeKnown) == "привет", "macOS EN to RU dictionary recognition")
         check(LayoutText.candidate("ащщв", known: nativeKnown) == "food", "macOS RU to EN dictionary recognition")
+        check(LayoutText.candidate("jib,rf", known: nativeKnown) == "ошибка", "macOS recognizes a word containing an EN punctuation key")
+        check(LayoutText.candidate("[kt,", known: nativeKnown) == "хлеб", "macOS recognizes multiple punctuation letter keys")
+    }
+    func spelling(_ word: String, completed: Bool = true) -> String? {
+        SpellingCorrection.candidate(word, completed: completed, known: { ["корова", "какова", "привет", "ошибка", "ошибки", "понадобится"].contains($0) },
+            guesses: { $0 == "карова" ? ["какова", "Кирова", "корова"] : ["ошибка", "ошибки"] }, preferred: { $0 == "ошибк" ? "ошибка" : nil })
+    }
+    check(spelling("карова") == "корова", "Russian vowel error is ranked ahead of consonant changes")
+    check(spelling("Карова,") == "Корова,", "Spelling preserves case and trailing punctuation")
+    for (typed, expected) in SpellingCorrection.prepositions { check(spelling(typed) == expected, "Hyphenated preposition") }
+    check(spelling("понад", completed: false) == nil, "Never correct an unfinished prefix")
+    check(spelling("понадобится") == nil, "Longer word survives preposition correction")
+    check(spelling("ошибк") == "ошибка", "Native automatic correction resolves equal-cost suggestions")
+    check(spelling("КАРОВА") == nil, "Uppercase abbreviations preserved")
+    check(spelling("user@example.com") == nil, "Spelling never changes email")
+    check(SpellingCorrection.cost("карова", "корова") < SpellingCorrection.cost("карова", "какова"), "Phonetic vowel confusion has lower cost")
+    if checker.availableLanguages.contains("ru") {
+        func nativeSpelling(_ word: String) -> String? {
+            SpellingCorrection.candidate(word, completed: true,
+                known: { checker.checkSpelling(of: $0, startingAt: 0, language: "ru", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound },
+                guesses: { checker.guesses(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) ?? [] },
+                preferred: { checker.correction(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) })
+        }
+        for (typed, expected) in ["карова": "корова", "изза": "из-за", "изпод": "из-под", "понад": "по-над", "превет": "привет", "ошибк": "ошибка"] {
+            check(nativeSpelling(typed) == expected, "Native spelling: " + typed)
+        }
     }
     let devices = [MicrophoneDevice(id: 7, uid: "first", name: "First"), MicrophoneDevice(id: 8, uid: "second", name: "Second")]
     check(InputDevices.resolve("system", devices: devices, systemDefault: 8) == 8, "System input is the default")

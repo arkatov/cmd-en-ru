@@ -319,7 +319,7 @@ struct SettingsShell: View {
         VStack(alignment: .leading, spacing: 18) {
             heading(l("Layout correction", "Исправление раскладки"))
             card {
-                row(l("Automatic EN/RU correction", "Автоисправление EN/RU"), subtitle: l("Correct wrong-layout words while typing. Off by default.", "Исправлять неверную раскладку прямо при наборе. По умолчанию выключено.")) {
+                row(l("Automatic EN/RU correction", "Автоисправление EN/RU"), subtitle: l("Correct keyboard layout while typing and Russian spelling after Space. Off by default.", "Исправлять раскладку при наборе и русскую орфографию после пробела. По умолчанию выключено.")) {
                     Toggle(l("Automatic EN/RU correction", "Автоисправление EN/RU"), isOn: $layoutCorrection).labelsHidden().toggleStyle(SettingsSwitchStyle())
                 }
                 Divider()
