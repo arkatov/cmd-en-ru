@@ -137,29 +137,41 @@ if flock(instanceLock, LOCK_EX | LOCK_NB) != 0 {
     exit(0)
 }
 
-var observerHook: InputHook?
-var observerGeneration = UUID()
+var eventTap: CFMachPort?
+var eventSource: CFRunLoopSource?
+var commandState = TapState()
 let caretIndicator = CaretIndicator()
 func stopEventTap() {
-    observerGeneration = UUID(); observerHook?.stop(); observerHook = nil
+    if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
+    if let source = eventSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    eventTap = nil; eventSource = nil; commandState.reset()
 }
 func startEventTap() {
-    guard observerHook == nil, CGPreflightListenEventAccess() else { return }
-    let id = UUID(); observerGeneration = id
-    let monitor = InputHook(mode: .observer, ready: { available in
-        guard observerGeneration == id else { return }
-        if !available { observerHook = nil }
-    }, deliver: { input, decision in
-        MainActor.assumeIsolated {
-            guard observerGeneration == id else { return }
-            let now = DispatchTime.now().uptimeNanoseconds
-            guard now >= input.captured, now - input.captured <= HookRouter.freshness else { return }
-            if let language = decision.language, !AppControls.shared.paused { choose(language) }
-            if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(input.type) { _ = LayoutCorrection.handle(input) }
-            if decision.interaction { caretIndicator.interaction() }
-        }
-    })
-    observerHook = monitor; monitor.start()
+    guard eventTap == nil, CGPreflightListenEventAccess() else { return }
+    let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
+    let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+    // Preserve the original Command observer. Listen-only taps cannot consume
+    // input; only this passive observer may re-enable after a system timeout.
+    guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
+        eventsOfInterest: mask, callback: { _, type, event, _ in
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                commandState.reset()
+                if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            } else {
+                if let language = commandState.handle(type, code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags, time: event.timestamp) {
+                    DispatchQueue.main.async { if !AppControls.shared.paused { choose(language) } }
+                }
+                let input = KeyInput.capture(type, event)
+                DispatchQueue.main.async {
+                    if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { _ = LayoutCorrection.handle(input) }
+                    caretIndicator.interaction()
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }, userInfo: nil), let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return }
+    eventTap = tap; eventSource = source
+    CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
 }
 AppControls.shared.retryTap = startEventTap
 AppControls.shared.start()
@@ -169,7 +181,7 @@ MainActor.assumeIsolated {
     DictationKeys.shared.start()
 }
 startEventTap()
-if CommandLine.arguments.contains("--setup") || observerHook == nil { AppControls.shared.showSettings() }
+if CommandLine.arguments.contains("--setup") || eventTap == nil { AppControls.shared.showSettings() }
 caretIndicator.start()
 if CommandLine.arguments.contains("--about") {
     DispatchQueue.main.async { AppControls.shared.about() }

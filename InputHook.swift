@@ -94,14 +94,10 @@ final class InputHook: @unchecked Sendable {
     private let ready: (Bool) -> Void
     private let deliver: (KeyInput, HookDecision) -> Void
     // Routing state below is owned exclusively by the dedicated run loop.
-    enum Mode { case keyboard, observer }
-    private let mode: Mode
-    private var observerState = TapState()
-    private var observerStopped = false
     private var router = HookRouter()
     private var tap: CFMachPort?
-    init(mode: Mode = .keyboard, ready: @escaping (Bool) -> Void, deliver: @escaping (KeyInput, HookDecision) -> Void) {
-        self.mode = mode; self.ready = ready; self.deliver = deliver
+    init(ready: @escaping (Bool) -> Void, deliver: @escaping (KeyInput, HookDecision) -> Void) {
+        self.ready = ready; self.deliver = deliver
     }
     func update(_ value: HookSnapshot) { lock.lock(); snapshot = value; lock.unlock() }
     private func current() -> HookSnapshot? {
@@ -111,7 +107,7 @@ final class InputHook: @unchecked Sendable {
     }
     func start() {
         let thread = Thread { [self] in autoreleasepool { run() } }
-        thread.name = mode == .keyboard ? "CMD En-Ru input routing" : "CMD En-Ru passive monitoring"; thread.qualityOfService = .userInteractive; thread.start()
+        thread.name = "CMD En-Ru input routing"; thread.qualityOfService = .userInteractive; thread.start()
     }
     func stop() {
         lock.lock(); stopped = true; let runLoop = loop; lock.unlock()
@@ -124,9 +120,9 @@ final class InputHook: @unchecked Sendable {
         let runLoop = CFRunLoopGetCurrent()!
         lock.lock(); loop = runLoop; let shouldStop = stopped; lock.unlock()
         guard !shouldStop else { return }
-        let types: [CGEventType] = mode == .keyboard ? [.flagsChanged, .keyDown, .keyUp] : [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]
+        let types: [CGEventType] = [.flagsChanged, .keyDown, .keyUp]
         let mask = types.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
-        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: mode == .keyboard ? .defaultTap : .listenOnly,
+        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
             eventsOfInterest: mask, callback: { _, type, event, context in
                 guard let context else { return Unmanaged.passUnretained(event) }
                 let owner = Unmanaged<InputHook>.fromOpaque(context).takeUnretainedValue()
@@ -167,17 +163,6 @@ final class InputHook: @unchecked Sendable {
     }
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         let input = KeyInput.capture(type, event)
-        if mode == .observer {
-            guard !observerStopped else { return Unmanaged.passUnretained(event) }
-            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                observerStopped = true; observerState.reset()
-                if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-                return Unmanaged.passUnretained(event)
-            }
-            let language = observerState.handle(type, code: CGKeyCode(input.code), flags: input.flags, time: event.timestamp)
-            _ = enqueue(input, HookDecision(language: language, interaction: true))
-            return Unmanaged.passUnretained(event)
-        }
         let decision = router.route(input, snapshot: current() ?? HookSnapshot(), now: input.captured)
         if decision.fault {
             // Fail open. Never re-enable a hook the system disabled as unresponsive.

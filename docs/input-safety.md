@@ -14,7 +14,9 @@ kernel-level cause for any particular forced reboot without a hang trace.
 - Command+Option+Escape (Force Quit) is always passed through, including while
   recording or assigning a shortcut. Plain Escape alone cancels dictation.
 - The filtering tap subscribes only to keyboard events. Mouse clicks are never
-  filtered. Command switching/caret interaction uses a separate listen-only tap on its own dedicated run loop. Startup UI work cannot time out that passive observer or falsely latch the keyboard safety warning.
+  filtered. Command switching/caret interaction retains the original listen-only
+  main-loop observer. It cannot suppress input and may safely re-enable itself
+  after a system timeout. It is separate from the filtering hook and its fault.
 - Filtering runs on a dedicated run loop. Its callback performs only pure gesture
   routing and asynchronous delivery to the UI. No Accessibility, AppKit IPC,
   preferences, pasteboard access or synchronous dispatch to main is allowed.

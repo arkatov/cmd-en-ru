@@ -86,6 +86,8 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 #### v1.3.3
 
+Command switching retains its original listen-only observer, independently of the protected keyboard filter.
+
 Includes the GitHub v1.3.3 tasks: per-model live status and working information/license buttons, starter dictionary entries, updated SF Symbols and larger dropdown arrows, a concise About label, and selection-or-full-field conversion using the configured shortcut. Existing user preferences and vocabulary are preserved.
 
 Input safety fix: keyboard interception runs on a dedicated thread, never intercepts mouse clicks, and fails open when the UI heartbeat is stale. A system-disabled hook stays disabled until restart. Accessibility queries have short per-element timeouts; synchronous observer registrations on the main thread and the automatic startup permission prompt were removed. Regression tests simulate a blocked main thread without installing a real global hook. See [input safety](docs/input-safety.md).
@@ -197,6 +199,8 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ### Версии
 
 #### v1.3.3
+
+Для Command сохранён исходный наблюдатель без перехвата событий, независимый от защищённого фильтра клавиатуры.
 
 Выполнены задачи v1.3.3: статусы работы каждой модели и кнопки информации/лицензий, начальные слова словаря, обновлённые SF Symbols и более крупные стрелки, короткая надпись About, преобразование выделения или всего активного поля назначенным сочетанием. Сохранены пользовательские настройки и словарь.
 
