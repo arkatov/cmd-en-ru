@@ -48,7 +48,7 @@ struct SettingsShell: View {
                 navigation("models", "cpu.fill", l("Models", "Модели"))
                 Spacer()
                 Button { AppControls.shared.about() } label: {
-                    Text(l("About", "О программе")).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(l("About", "О программе") + " v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 9).contentShape(Rectangle())
                 }.buttonStyle(.plain).foregroundStyle(.secondary)
             }.padding(.horizontal, 8).padding(.vertical, 12).frame(width: 200).frame(maxHeight: .infinity)
