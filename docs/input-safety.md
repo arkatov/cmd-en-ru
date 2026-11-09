@@ -71,3 +71,17 @@ are not a guarantee against unrelated OS, driver or WindowServer hangs.
 
 Lifecycle diagnostics contain phase names, boolean states and cancellation
 reasons only, never recorded samples or recognized text.
+
+## Keyboard spelling checks — v1.3.5
+
+- Reproduced the previous rejection of `jib,rf`; physical EN punctuation keys
+  now participate in RU letter mapping, with source/target dictionary checks.
+- Native dictionary tests cover spelling suggestions and all requested joined
+  prepositions. Suggestions are bounded to 16 plus the system automatic option;
+  edit-cost comparisons are bounded to words of 40 characters.
+- Spelling only runs after Space. Exact word matching preserves longer words
+  such as `понадобится`; ambiguous equal-cost guesses without a system automatic
+  preference remain unchanged. No frequency corpus or additional model is bundled.
+- Physical input in a Safari textarea with browser autocorrection disabled
+  produced `корова из-за из-под по-над понадобится ошибка` from the requested
+  typo/layout examples. Input-hook and real microphone startup checks also passed.
