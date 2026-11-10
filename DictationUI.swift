@@ -16,6 +16,8 @@ struct SettingsShell: View {
     @ObservedObject private var language = UILanguage.shared
     @ObservedObject private var dictation = DictationController.shared
     @ObservedObject private var models = SpeechModels.shared
+    @ObservedObject private var learning = CorrectionLearning.shared
+    @AppStorage("correctionLearningEnabled") private var learnCorrections = true
     @ObservedObject private var microphones = MicrophoneDevices.shared
     @AppStorage("dictationMicrophone") private var selectedMicrophone = "system"
     @ObservedObject private var shortcutRecorder = ShortcutRecorder.shared
@@ -252,7 +254,10 @@ struct SettingsShell: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind == .speech ? "Whisper Large v3 Turbo" : "Qwen3 4B Instruct").font(.system(size: 13))
-                Text(status.0).font(.system(size: 11)).foregroundStyle(status.1)
+                HStack(spacing: 6) {
+                    Text(status.0).foregroundStyle(status.1)
+                    Text("· " + l("On disk: ", "На диске: ") + models.diskSize(for: kind)).foregroundStyle(.secondary)
+                }.font(.system(size: 11))
             }
             Spacer()
             Button { navigationState.modelInfo = kind } label: {
@@ -336,7 +341,22 @@ struct SettingsShell: View {
                 }
             }
             card {
-                Text(l("Uses macOS dictionaries locally. Password fields, Terminal and code editors are excluded. Correction needs Accessibility and a text field with selection support.", "Использует локальные словари macOS. Пароли, Terminal и редакторы кода исключены. Для исправления нужны Accessibility и поддержка выделения в текстовом поле."))
+                row(l("Learn from Undo", "Учиться на отменах"), subtitle: l("Undo an unwanted correction with Cmd+Z. The original word becomes a local exception. No text history is stored.", "Отмените нежелательное исправление через Cmd+Z. Исходное слово станет локальным исключением. История текста не сохраняется.")) {
+                    Toggle(l("Learn from Undo", "Учиться на отменах"), isOn: $learnCorrections).labelsHidden().toggleStyle(SettingsSwitchStyle())
+                }
+                Divider()
+                row(l("Learned exceptions", "Изученные исключения")) { Text(String(learning.profile.ignored.count)).monospacedDigit().foregroundStyle(.secondary) }
+                Divider()
+                row(l("Verified corrections", "Подтверждённые исправления")) { Text(String((learning.profile.counts["layout"] ?? 0) + (learning.profile.counts["spelling"] ?? 0))).monospacedDigit().foregroundStyle(.secondary) }
+                Divider()
+                row(l("Undone corrections", "Отменённые исправления")) { Text(String(learning.profile.counts["undone"] ?? 0)).monospacedDigit().foregroundStyle(.secondary) }
+                Divider()
+                row(l("Reset learning", "Сбросить обучение")) {
+                    Button(l("Reset", "Сбросить")) { learning.reset() }.buttonStyle(.bordered).disabled(learning.profile.ignored.isEmpty && learning.profile.counts.isEmpty)
+                }
+            }
+            card {
+                Text(l("Uses macOS dictionaries locally. Password fields, file names, Terminal and code editors are excluded. Correction needs Accessibility and a text field with selection support.", "Использует локальные словари macOS. Пароли, имена файлов, Terminal и редакторы кода исключены. Для исправления нужны Accessibility и поддержка выделения в текстовом поле."))
                     .font(.system(size: 11)).foregroundStyle(.secondary).padding(.vertical, 12)
             }
         }.onDisappear { shortcutRecorder.cancel() }

@@ -46,6 +46,12 @@ struct InsertionTarget {
         ["AXTextField", "AXTextArea", "AXComboBox"].contains(role)
             || (explicitlyEditable && ["AXWebArea", "AXGroup"].contains(role))
     }
+    static func filenameField(bundleID: String, identifier: String) -> Bool {
+        bundleID == "com.apple.finder" || identifier == "saveAsNameTextField"
+    }
+    var isFilenameField: Bool {
+        Self.filenameField(bundleID: bundleID, identifier: Self.attribute(element, kAXIdentifierAttribute) as? String ?? "")
+    }
     static func sameSelection(_ a: CFTypeRef?, _ b: CFTypeRef?) -> Bool {
         switch (a,b) {
         case (nil,nil): return true

@@ -46,11 +46,13 @@ enum LayoutText {
             && lower.unicodeScalars.contains { (97...122).contains($0.value) }
         return russian || englishKeys
     }
-    static func candidate(_ word: String, known: (String, String) -> Bool) -> String? {
+    static func candidate(_ word: String, completed: Bool = true, known: (String, String) -> Bool, hasCompletion: (String, String) -> Bool = { _, _ in false }) -> String? {
         guard eligible(word) else { return nil }
         let english = word.lowercased().unicodeScalars.contains { (97...122).contains($0.value) }
         let converted = convert(word)
-        guard !known(word, english ? "en" : "ru"), known(converted, english ? "ru" : "en") else { return nil }
+        let source = english ? "en" : "ru"
+        guard !known(word, source), known(converted, english ? "ru" : "en"),
+              completed || !hasCompletion(word, source) else { return nil }
         return converted
     }
 }
@@ -59,6 +61,7 @@ enum LayoutText {
     static let excluded = ["com.apple.Terminal", "com.googlecode.iterm2", "com.microsoft.VSCode", "com.apple.dt.Xcode", "dev.zed.Zed", "com.jetbrains."]
     private static var pending: DispatchWorkItem?
     private static var inputGeneration: UInt64 = 0
+    static func invalidatePending() { inputGeneration &+= 1; pending?.cancel(); pending = nil }
     static func handle(_ input: KeyInput) -> Bool {
         let type = input.type
         guard !AppControls.shared.paused, !DictationController.shared.inputHookFault, !DictationController.shared.busy,
@@ -66,6 +69,7 @@ enum LayoutText {
         if type == .keyDown || [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { inputGeneration &+= 1; pending?.cancel(); pending = nil }
         let code = input.code
         let modifiers = input.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskShift])
+        if type == .keyDown, code == 6, modifiers == .maskCommand, !input.repeated { CorrectionLearning.shared.afterUndo() }
         if LayoutShortcut.current.matches(code: code, flags: input.flags) {
             if type == .keyDown && !input.repeated {
                 DispatchQueue.main.async { convertSelection() }
@@ -118,7 +122,7 @@ enum LayoutText {
         return String(text[bounds])
     }
 
-    static func replace(_ target: InsertionTarget, range: CFRange, expected: String, replacement: String) {
+    static func replace(_ target: InsertionTarget, range: CFRange, expected: String, replacement: String, kind: CorrectionKind? = nil) {
         guard target.stillFocused(), text(target, range: range) == expected else { return }
         var range = range
         guard let value = AXValueCreate(.cfRange, &range) else { return }
@@ -139,6 +143,7 @@ enum LayoutText {
                 let selectedText = InsertionTarget.attribute(selected.element, kAXSelectedTextAttribute) as? String
                 if let selectedText, selectedText != expected { continue }
                 if ClipboardPaste.insert(replacement, into: selected, expectedSelection: selectedText == nil ? nil : expected) {
+                    if let kind { CorrectionLearning.shared.applied(target: selected, range: range, source: expected, replacement: replacement, kind: kind) }
                     choose(replacement.unicodeScalars.contains { (0x400...0x4ff).contains($0.value) } ? "ru" : "en")
                 } else if selected.stillFocused(), let original = target.range {
                     AXUIElementSetAttributeValue(target.element, kAXSelectedTextRangeAttribute as CFString, original)
@@ -201,7 +206,7 @@ enum LayoutText {
         }
     }
     static func correctPreviousWord(terminated: Bool) {
-        guard let target = InsertionTarget.capture(), !excluded.contains(where: { target.bundleID.hasPrefix($0) }),
+        guard let target = InsertionTarget.capture(), !target.isFilenameField, !excluded.contains(where: { target.bundleID.hasPrefix($0) }),
               let range = selection(target), range.length == 0, range.location > 1 else { return }
         let start = max(0, range.location - 64)
         guard let preceding = text(target, range: CFRange(location: start, length: range.location - start)) else { return }
@@ -209,6 +214,7 @@ enum LayoutText {
         guard let token = LayoutText.wordAtCaret(preceding, caret: range.location),
               token.suffix.allSatisfy({ $0 == " " }), token.word.count >= 3 else { return }
         let word = token.word
+        if CorrectionLearning.shared.protects(word) { if terminated { CorrectionLearning.shared.record("protected") }; return }
         let checker = NSSpellChecker.shared
         let available = checker.availableLanguages
         func known(_ word: String, _ language: String) -> Bool {
@@ -218,11 +224,14 @@ enum LayoutText {
         // Both dictionaries must be installed; unknown source language is not
         // evidence of a layout mistake.
         guard ["en", "ru"].allSatisfy({ prefix in available.contains { $0 == prefix || $0.hasPrefix(prefix + "_") || $0.hasPrefix(prefix + "-") } }) else { return }
-        let replacement = LayoutText.candidate(word, known: known) ?? SpellingCorrection.candidate(word, completed: terminated,
+        let layout = LayoutText.candidate(word, completed: terminated, known: known, hasCompletion: { partial, language in
+            !(checker.completions(forPartialWordRange: NSRange(location: 0, length: partial.utf16.count), in: partial, language: language, inSpellDocumentWithTag: 0) ?? []).isEmpty
+        })
+        let replacement = layout ?? SpellingCorrection.candidate(word, completed: terminated,
             known: { known($0, "ru") },
             guesses: { checker.guesses(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) ?? [] },
             preferred: { checker.correction(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: "ru", inSpellDocumentWithTag: 0) })
-        guard let replacement else { return }
-        replace(target, range: token.range, expected: token.original, replacement: replacement + token.suffix)
+        guard let replacement else { if terminated { CorrectionLearning.shared.record("unchanged") }; return }
+        replace(target, range: token.range, expected: token.original, replacement: replacement + token.suffix, kind: layout == nil ? .spelling : .layout)
     }
 }

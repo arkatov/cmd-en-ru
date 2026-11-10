@@ -28,6 +28,7 @@ enum DictationVocabulary {
     @Published var downloading = false
     @Published var error = ""
     @Published var ready = false
+    @Published private(set) var diskBytes: [ModelKind: Int64] = [:]
     @Published private(set) var speechActivity: ModelActivity = .unloaded
     @Published private(set) var editorActivity: ModelActivity = .unloaded
     func setActivity(_ state: ModelActivity, for kind: ModelKind) {
@@ -42,11 +43,23 @@ enum DictationVocabulary {
     var editor: URL { root.appendingPathComponent("editor.gguf") }
     var size: String { ByteCountFormatter.string(fromByteCount: files.reduce(0) { $0 + $1.bytes }, countStyle: .file) }
 
+    func diskSize(for kind: ModelKind) -> String { ByteCountFormatter.string(fromByteCount: diskBytes[kind] ?? 0, countStyle: .file) }
+    private func refreshDiskUsage() {
+        var totals: [ModelKind: Int64] = [:]
+        for file in files {
+            let kind: ModelKind = file.path.hasPrefix("whisper/") ? .speech : .editor
+            let values = try? root.appendingPathComponent(file.path).resourceValues(forKeys: [.fileAllocatedSizeKey, .fileSizeKey])
+            totals[kind, default: 0] += Int64(values?.fileAllocatedSize ?? values?.fileSize ?? 0)
+        }
+        diskBytes = totals
+    }
+
     init() {
         root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("CMD En-Ru/Models", isDirectory: true)
         let url = Bundle.main.url(forResource: "Models", withExtension: "json")!
         files = (try? JSONDecoder().decode([ModelFile].self, from: Data(contentsOf: url))) ?? []
+        refreshDiskUsage()
         ready = !files.isEmpty && FileManager.default.fileExists(atPath: root.appendingPathComponent("verified").path)
             && files.allSatisfy { f in
                 (try? root.appendingPathComponent(f.path).resourceValues(forKeys: [.fileSizeKey]).fileSize) == Int(f.bytes)
@@ -77,12 +90,12 @@ enum DictationVocabulary {
                     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
                     try FileManager.default.moveItem(at: temporary, to: destination)
-                    completed += file.bytes; progress = Double(completed) / total
+                    completed += file.bytes; progress = Double(completed) / total; refreshDiskUsage()
                 }
                 try Data("SHA-256 verified".utf8).write(to: root.appendingPathComponent("verified"), options: .atomic)
                 ready = true
             } catch is CancellationError { } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-            downloading = false; task = nil
+            refreshDiskUsage(); downloading = false; task = nil
         }
     }
     func cancel() { task?.cancel() }

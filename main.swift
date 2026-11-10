@@ -12,27 +12,6 @@ if CommandLine.arguments.contains("--apply-icon") {
 }
 
 // Observe events only; never suppress or synthesize keystrokes.
-struct TapState {
-    var candidate: CGKeyCode? = nil
-    var began: UInt64 = 0
-    mutating func reset() { candidate = nil }
-    mutating func handle(_ type: CGEventType, code: CGKeyCode, flags: CGEventFlags, time: UInt64) -> String? {
-        if type != .flagsChanged { reset(); return nil }
-        guard code == 54 || code == 55 else { reset(); return nil }
-        let own: UInt64 = code == 55 ? 0x8 : 0x10 // NX_DEVICELCMDKEYMASK / NX_DEVICERCMDKEYMASK
-        let other: UInt64 = code == 55 ? 0x10 : 0x8
-        if flags.rawValue & own != 0 {
-            let conflicting: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskSecondaryFn]
-            if flags.rawValue & other == 0 && flags.intersection(conflicting).isEmpty {
-                candidate = code; began = time
-            } else { reset() }
-            return nil
-        }
-        defer { reset() }
-        guard candidate == code, time >= began, time - began <= 1_000_000_000 else { return nil }
-        return code == 55 ? "en" : "ru"
-    }
-}
 
 func sources() -> [TISInputSource] {
     TISCreateInputSourceList(nil, false).takeRetainedValue() as! [TISInputSource]
@@ -76,7 +55,7 @@ if CommandLine.arguments.contains("--self-test") {
     _ = s.handle(.keyDown, code: 8, flags: .maskCommand, time: 20)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
     _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
-    check(s.handle(.flagsChanged, code: 55, flags: [], time: 2_000_000_000) == nil)
+    check(s.handle(.flagsChanged, code: 55, flags: [], time: 2_000_000_000) == "en")
     _ = s.handle(.flagsChanged, code: 55, flags: CGEventFlags(rawValue: 0x100008), time: 0)
     _ = s.handle(.leftMouseDown, code: 0, flags: .maskCommand, time: 20)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
@@ -84,6 +63,13 @@ if CommandLine.arguments.contains("--self-test") {
     _ = s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100018), time: 20)
     check(s.handle(.flagsChanged, code: 54, flags: CGEventFlags(rawValue: 0x100008), time: 50) == nil)
     check(s.handle(.flagsChanged, code: 55, flags: [], time: 100) == nil)
+    var generic = TapState()
+    _ = generic.handle(.flagsChanged, code: 55, flags: .maskCommand, time: 0)
+    check(generic.handle(.flagsChanged, code: 55, flags: [], time: 200) == "en")
+    var combined = TapState()
+    _ = combined.handle(.flagsChanged, code: 55, flags: .maskCommand, time: 0)
+    _ = combined.handle(.flagsChanged, code: 54, flags: .maskCommand, time: 1)
+    check(combined.handle(.flagsChanged, code: 55, flags: [], time: 2) == nil)
     runDictationTests()
     runInputHookTests()
     MainActor.assumeIsolated { runLayoutCorrectionTests() }
@@ -185,8 +171,12 @@ func startEventTap() {
                 commandState.reset()
                 if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
             } else {
+                MainActor.assumeIsolated {
+                    if type == .keyDown || [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type) { LanguageSwitch.cancelPending() }
+                    if type == .flagsChanged, [54,55].contains(event.getIntegerValueField(.keyboardEventKeycode)) { LayoutCorrection.invalidatePending() }
+                }
                 if let language = commandState.handle(type, code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags, time: event.timestamp) {
-                    DispatchQueue.main.async { if !AppControls.shared.paused { choose(language) } }
+                    MainActor.assumeIsolated { LanguageSwitch.enqueue(language) }
                 }
                 let input = KeyInput.capture(type, event)
                 DispatchQueue.main.async {

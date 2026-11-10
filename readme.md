@@ -13,6 +13,8 @@ A lightweight macOS utility for Command-key EN/RU switching, a caret language in
 - Choose English or Russian in Settings; keyboard layout changes do not change the interface.
 - Menu bar controls include pause, indicator visibility, launch at login, settings, permissions, and About.
 - Keyboard layout and Russian spelling correction are optional. Spelling changes apply after Space; ambiguous suggestions are preserved. The configurable shortcut converts the selection, or selects and converts all text in the focused input when there is no selection.
+- Optional local learning from Cmd+Z protects words whose autocorrection you undo. Settings show verified correction/undo counts and let you clear learning. No text history is stored; learned tokens are saved as salted hashes.
+- Automatic corrections leave Finder and Save As file-name fields alone; Command switching remains available.
 - Settings are saved automatically. Close the window with the close button or Cmd+W.
 
 ### Local dictation
@@ -84,6 +86,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.4.0
+
+Improved Command switching around Save dialogs and delayed focus changes; manual Command input cancels pending automatic correction. Valid word prefixes such as `ассистент(а)` and `images` are preserved, and affectionate noun forms such as `котейка` and `медведик` are no longer replaced with unrelated words. Automatic correction excludes file-name fields.
+
+Added local Undo-based learning with bounded hashed exceptions, visible verified correction/undo counters and a reset control. Each model now shows its actual allocated disk size.
+
 #### v1.3.5
 
 Added local Russian spelling correction after Space: `карова → корова`, `изза → из-за`, `изпод → из-под`, `понад → по-над`. Suggestions are ranked by spelling distance; ambiguous guesses are preserved. No additional model or runtime dependency is required.
@@ -138,6 +146,8 @@ Dima Arkatov · [dima@arkatov.com](mailto:dima@arkatov.com)
 - Язык интерфейса выбирается в настройках и не зависит от раскладки.
 - Меню в строке состояния: пауза, отображение точки, запуск при входе, настройки, разрешения и About.
 - Назначаемое сочетание преобразует выделение, а без выделения — весь текст активного поля.
+- Локальное обучение на отменах Cmd+Z запоминает нежелательные исправления как исключения. В Settings видны счётчики исправлений и отмен; обучение можно отключить и сбросить. История текста не сохраняется, исключения хранятся в виде хешей с индивидуальной солью.
+- Автоисправление не меняет имена файлов в Finder и Save As; переключение Command в этих полях сохраняется.
 - Настройки сохраняются автоматически. Окно закрывается крестиком или Cmd+W.
 
 ### Локальная диктовка
@@ -207,6 +217,12 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.4.0
+
+Улучшено переключение Command в диалогах сохранения и при смене фокуса; ручной Command отменяет отложенное автоисправление. Сохраняются корректные префиксы `ассистент(а)` и `images`, а уменьшительные формы `котейка` и `медведик` больше не заменяются посторонними словами. Автоисправление не затрагивает поля имени файла.
+
+Добавлено локальное обучение на отменах Cmd+Z: ограниченные хешированные исключения, счётчики подтверждённых исправлений/отмен и сброс. Для каждой модели показывается фактически занимаемый размер на диске.
 
 #### v1.3.5
 

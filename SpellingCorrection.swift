@@ -34,6 +34,12 @@ enum SpellingCorrection {
         }
         if let replacement = prepositions[lower] { return preserveCase(replacement) }
         guard !known(lower) else { return nil }
+        // Productive affectionate forms are not necessarily dictionary entries.
+        // Preserve them when their noun stem is known instead of changing meaning.
+        for suffix in ["ейка", "ейки", "ейку", "ейке", "ейкой", "ик", "ика", "ику", "иком", "ике", "ики", "иков"] where lower.hasSuffix(suffix) {
+            let stem = String(lower.dropLast(suffix.count))
+            if stem.count >= 3, known(stem) || known(stem + "ь") { return nil }
+        }
         let automatic = preferred(lower)
         var suggestions = Array(guesses(lower).prefix(16))
         if let automatic { suggestions.append(automatic) }

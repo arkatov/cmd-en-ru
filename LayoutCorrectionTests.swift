@@ -71,6 +71,34 @@ import Cocoa
             check(nativeSpelling(typed) == expected, "Native spelling: " + typed)
         }
     }
+    check(InsertionTarget.filenameField(bundleID: "com.apple.TextEdit", identifier: "saveAsNameTextField"), "Save names are not automatically rewritten")
+    check(InsertionTarget.filenameField(bundleID: "com.apple.finder", identifier: ""), "Finder names are preserved")
+    check(!InsertionTarget.filenameField(bundleID: "com.apple.Safari", identifier: "message"), "Ordinary text fields remain eligible")
+    if checker.availableLanguages.contains("ru"), checker.availableLanguages.contains("en") {
+        func nativeKnown(_ w: String, _ l: String) -> Bool { checker.checkSpelling(of: w, startingAt: 0, language: l, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound }
+        for word in ["ассистент", "ассистента", "images"] {
+            for n in 3...word.count {
+                let prefix = String(word.prefix(n))
+                check(LayoutText.candidate(prefix, completed: false, known: nativeKnown, hasCompletion: {
+                    !(checker.completions(forPartialWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: $1, inSpellDocumentWithTag: 0) ?? []).isEmpty
+                }) == nil, "Valid word prefixes must not switch layout: " + prefix)
+            }
+        }
+        for word in ["котейка", "котейки", "медведик", "медведика"] {
+            check(SpellingCorrection.candidate(word, completed: true, known: { nativeKnown($0, "ru") }, guesses: { _ in ["корейка", "медведи"] }, preferred: { _ in "корейка" }) == nil, "Affectionate form must be preserved: " + word)
+        }
+    }
+    var learned = CorrectionProfile()
+    check(!learned.protects("котейка"), "No implicit learned exception")
+    learned.reject("котейка "); learned.count("undone")
+    check(learned.protects("Котейка"), "Confirmed undo protects word across case")
+    check(!learned.protects("корейка"), "Learning does not protect the replacement")
+    let encoded = try! JSONEncoder().encode(learned)
+    check(!String(decoding: encoded, as: UTF8.self).contains("котейка"), "Persisted profile contains no plain input word")
+    let restored = try! JSONDecoder().decode(CorrectionProfile.self, from: encoded)
+    check(restored.protects("котейка"), "Learning survives profile reload")
+    learned.reset(); check(!learned.protects("котейка") && learned.counts.isEmpty, "Learning can be cleared")
+    learned.reject("password123"); check(learned.ignored.isEmpty, "Non-word identifiers are not learned")
     let devices = [MicrophoneDevice(id: 7, uid: "first", name: "First"), MicrophoneDevice(id: 8, uid: "second", name: "Second")]
     check(InputDevices.resolve("system", devices: devices, systemDefault: 8) == 8, "System input is the default")
     check(InputDevices.resolve("first", devices: devices, systemDefault: 8) == 7, "Explicit microphone resolved by stable UID")
