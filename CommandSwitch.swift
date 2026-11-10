@@ -39,13 +39,13 @@ struct TapState {
             guard generation == stamp, !AppControls.shared.paused else { return }
             LayoutCorrection.invalidatePending()
             let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            choose(language)
+            choose(language, force: true)
             Task { @MainActor in
                 for _ in 0..<2 {
                     try? await Task.sleep(nanoseconds: 80_000_000)
                     guard generation == stamp, !AppControls.shared.paused,
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-                    choose(language)
+                    choose(language, force: true)
                 }
             }
         }

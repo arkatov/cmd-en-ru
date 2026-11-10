@@ -29,12 +29,15 @@ func selectable(_ source: TISInputSource) -> Bool {
     guard let p = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable) else { return false }
     return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(p).takeUnretainedValue())
 }
-func choose(_ language: String) {
+func choose(_ language: String, force: Bool = false) {
     let available = sources().filter { selectable($0) && languages($0).contains(where: { $0 == language || $0.hasPrefix(language + "-") }) }
     let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-    if languages(current).contains(where: { $0 == language || $0.hasPrefix(language + "-") }) { return }
+    // An explicit Command request must reach TIS even if this background app's
+    // current-source snapshot already matches; a Save panel may use another one.
+    if !force, languages(current).contains(where: { $0 == language || $0.hasPrefix(language + "-") }) { return }
     guard let target = available.first else { NSLog("CMD En-Ru: no enabled source for %@", language); return }
     let status = TISSelectInputSource(target)
+    if force { NSLog("CMD En-Ru: explicit source %@ status %d", language, status) }
     if status != noErr { NSLog("CMD En-Ru: selection failed: %d", status) }
 }
 
