@@ -32,21 +32,21 @@ struct TapState {
 @MainActor enum LanguageSwitch {
     private static var generation: UInt64 = 0
     static func cancelPending() { generation &+= 1 }
-    static func enqueue(_ language: String) {
+    static func enqueue(_ language: String, select: @escaping (String) -> Void = { choose($0, force: true) }) {
         cancelPending()
+        guard !AppControls.shared.paused else { return }
         let stamp = generation
-        DispatchQueue.main.async {
-            guard generation == stamp, !AppControls.shared.paused else { return }
-            LayoutCorrection.invalidatePending()
-            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            choose(language, force: true)
-            Task { @MainActor in
-                for _ in 0..<2 {
-                    try? await Task.sleep(nanoseconds: 80_000_000)
-                    guard generation == stamp, !AppControls.shared.paused,
-                          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-                    choose(language, force: true)
-                }
+        LayoutCorrection.invalidatePending()
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Already on the main actor in the passive observer. Do not queue the
+        // initial request: the next typed character must not cancel this tap.
+        select(language)
+        Task { @MainActor in
+            for _ in 0..<2 {
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                guard generation == stamp, !AppControls.shared.paused,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+                select(language)
             }
         }
     }

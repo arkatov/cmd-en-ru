@@ -88,7 +88,7 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 #### v1.4.0
 
-Improved Command switching around Save dialogs and delayed focus changes; manual Command input cancels pending automatic correction. Valid word prefixes such as `ассистент(а)` and `images` are preserved, and affectionate noun forms such as `котейка` and `медведик` are no longer replaced with unrelated words. Automatic correction excludes file-name fields.
+Manual Command selection is applied before the next character; subsequent typing cancels retries only. Improved Command switching around Save dialogs and delayed focus changes; manual Command input cancels pending automatic correction. Valid word prefixes such as `ассистент(а)` and `images` are preserved, and affectionate noun forms such as `котейка` and `медведик` are no longer replaced with unrelated words. Automatic correction excludes file-name fields.
 
 Added local Undo-based learning with bounded hashed exceptions, visible verified correction/undo counters and a reset control. Each model now shows its actual allocated disk size.
 
@@ -220,7 +220,7 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 #### v1.4.0
 
-Улучшено переключение Command в диалогах сохранения и при смене фокуса; ручной Command отменяет отложенное автоисправление. Сохраняются корректные префиксы `ассистент(а)` и `images`, а уменьшительные формы `котейка` и `медведик` больше не заменяются посторонними словами. Автоисправление не затрагивает поля имени файла.
+Ручной Command применяется до следующего символа; последующий ввод отменяет только повторы. Улучшено переключение Command в диалогах сохранения и при смене фокуса; ручной Command отменяет отложенное автоисправление. Сохраняются корректные префиксы `ассистент(а)` и `images`, а уменьшительные формы `котейка` и `медведик` больше не заменяются посторонними словами. Автоисправление не затрагивает поля имени файла.
 
 Добавлено локальное обучение на отменах Cmd+Z: ограниченные хешированные исключения, счётчики подтверждённых исправлений/отмен и сброс. Для каждой модели показывается фактически занимаемый размер на диске.
 

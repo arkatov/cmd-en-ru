@@ -73,6 +73,19 @@ if CommandLine.arguments.contains("--self-test") {
     _ = combined.handle(.flagsChanged, code: 55, flags: .maskCommand, time: 0)
     _ = combined.handle(.flagsChanged, code: 54, flags: .maskCommand, time: 1)
     check(combined.handle(.flagsChanged, code: 55, flags: [], time: 2) == nil)
+    MainActor.assumeIsolated {
+        var requests: [String] = []
+        LanguageSwitch.enqueue("ru", select: { requests.append($0) })
+        LanguageSwitch.cancelPending() // fast typing cancels retries, not the tap
+        check(requests == ["ru"])
+        LanguageSwitch.enqueue("en", select: { requests.append($0) })
+        LanguageSwitch.cancelPending()
+        check(requests == ["ru", "en"])
+        AppControls.shared.paused = true
+        LanguageSwitch.enqueue("ru", select: { requests.append($0) })
+        check(requests == ["ru", "en"])
+        AppControls.shared.paused = false
+    }
     runDictationTests()
     runInputHookTests()
     MainActor.assumeIsolated { runLayoutCorrectionTests() }
