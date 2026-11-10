@@ -88,6 +88,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.4.1
+
+Added the optional **Omit period for one sentence** switch in Dictation, off by default. It removes a final period only for a single sentence, preserving multi-sentence punctuation, question/exclamation marks, ellipses, numbers, URLs and initials. Chat mode retains its own punctuation rules. A separate **Lowercase short phrases** option formats 1–2 words with a lowercase start and no final period, while preserving dictionary names, question and exclamation marks. Both options are off by default.
+
 #### v1.4.0
 
 Manual Command selection is applied before the next character; subsequent typing cancels retries only. Improved Command switching around Save dialogs and delayed focus changes; manual Command input cancels pending automatic correction. Valid word prefixes such as `ассистент(а)` and `images` are preserved, and affectionate noun forms such as `котейка` and `медведик` are no longer replaced with unrelated words. Automatic correction excludes file-name fields.
@@ -223,6 +227,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.4.1
+
+В Диктовку добавлена опция **Убирать точку в одном предложении**, по умолчанию выключена. Удаляется только завершающая точка одного предложения; сохраняется пунктуация нескольких предложений, вопросы, восклицания, многоточия, числа, ссылки и инициалы. Режим чата сохраняет свои правила пунктуации. Отдельная опция **Короткие фразы со строчной буквы** форматирует 1–2 слова со строчной буквы и без точки, сохраняя имена из словаря, вопросительные и восклицательные знаки. Обе опции по умолчанию выключены.
 
 #### v1.4.0
 

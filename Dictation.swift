@@ -219,6 +219,8 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         let id = generation
         let language = UserDefaults.standard.string(forKey: "speechLanguage") ?? "auto"
         let cleanup = !UserDefaults.standard.bool(forKey: "disableTextCorrection")
+        let omitPeriod = UserDefaults.standard.bool(forKey: "omitSingleSentencePeriod")
+        let lowercaseShort = UserDefaults.standard.bool(forKey: "lowercaseShortDictation")
         let vocabulary = UserDefaults.standard.string(forKey: "dictationVocabulary") ?? ""
         work = Task {
             do {
@@ -233,6 +235,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
                     self.editor = nil
                 }
                 guard generation == id, !Task.isCancelled else { return }
+                final = TextSafety.dictationText(final, omitSingleSentencePeriod: omitPeriod, lowercaseShortPhrases: lowercaseShort, vocabulary: vocabulary)
                 if TextSafety.useChat(mode: UserDefaults.standard.string(forKey: "chatMode") ?? "auto", bundleID: targetBundleID) { final = TextSafety.chat(final) }
                 result = final; lastTranscript = final
                 if target?.insert(final) == true { phase = .idle } else { phase = .result; panel?.showResult() }
@@ -240,7 +243,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             } catch is CancellationError { } catch {
                 guard generation == id, !Task.isCancelled else { return }
                 message = error.localizedDescription
-                if !original.isEmpty { result = original; lastTranscript = original; phase = .result; panel?.showResult() }
+                if !original.isEmpty { result = TextSafety.dictationText(original, omitSingleSentencePeriod: omitPeriod, lowercaseShortPhrases: lowercaseShort, vocabulary: vocabulary); lastTranscript = result; phase = .result; panel?.showResult() }
                 else { fail(error.localizedDescription) }
             }
         }

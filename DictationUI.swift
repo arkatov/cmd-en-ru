@@ -30,6 +30,8 @@ struct SettingsShell: View {
     @AppStorage("hideDictationBar") private var hideBar = false
     @AppStorage("disableTextCorrection") private var disableCorrection = false
     @AppStorage("speechLanguage") private var speechLanguage = "auto"
+    @AppStorage("lowercaseShortDictation") private var lowercaseShortDictation = false
+    @AppStorage("omitSingleSentencePeriod") private var omitSingleSentencePeriod = false
     @AppStorage("chatMode") private var chatMode = "auto"
     @AppStorage("dictationVocabulary") private var vocabulary = DictationVocabulary.examples
     @AppStorage("dotSize") private var dotSize = 14.0
@@ -135,6 +137,14 @@ struct SettingsShell: View {
                 Divider()
                 row(l("Correct text", "Исправлять текст"), subtitle: l("Spelling, grammar and punctuation", "Орфография, грамматика и пунктуация")) {
                     Toggle(l("Correct text", "Исправлять текст"), isOn: Binding(get: { !disableCorrection }, set: { disableCorrection = !$0 })).labelsHidden().toggleStyle(SettingsSwitchStyle())
+                }
+                Divider()
+                row(l("Omit period for one sentence", "Убирать точку в одном предложении"), subtitle: l("Keep punctuation for multiple sentences, questions and ellipses", "Сохранять пунктуацию нескольких предложений, вопросов и многоточие")) {
+                    Toggle(l("Omit period for one sentence", "Убирать точку в одном предложении"), isOn: $omitSingleSentencePeriod).labelsHidden().toggleStyle(SettingsSwitchStyle())
+                }
+                Divider()
+                row(l("Lowercase short phrases", "Короткие фразы со строчной буквы"), subtitle: l("1–2 words, no final period. Dictionary names keep their case; ? and ! remain.", "1–2 слова, без точки. Имена из словаря сохраняют регистр, ? и ! остаются.")) {
+                    Toggle(l("Lowercase short phrases", "Короткие фразы со строчной буквы"), isOn: $lowercaseShortDictation).labelsHidden().toggleStyle(SettingsSwitchStyle())
                 }
                 Divider()
                 row(l("Chat mode", "Режим чата"), subtitle: l("Lowercase start, no final period. Auto: Telegram.", "Строчная буква, без точки в конце. Авто: Telegram.")) {

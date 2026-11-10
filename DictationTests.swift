@@ -30,6 +30,37 @@ func runDictationTests() {
     check(TextSafety.chat("Подожди...") == "подожди...", "ellipsis retained")
     check(TextSafety.chat("Цена 3,5.") == "цена 3,5", "chat decimal retained")
     check(TextSafety.chat("") == "", "empty chat")
+    for (input, expected) in [
+        ("Привет, это проверка.", "Привет, это проверка"),
+        ("Hello world.", "Hello world"),
+        ("Первое предложение. Второе предложение.", "Первое предложение. Второе предложение."),
+        ("Всё хорошо? Продолжим.", "Всё хорошо? Продолжим."),
+        ("Как дела?", "Как дела?"), ("Отлично!", "Отлично!"),
+        ("Подожди...", "Подожди..."), ("Подожди…", "Подожди…"),
+        ("Цена 3.5 рубля.", "Цена 3.5 рубля"),
+        ("Мне ответил Дима А.", "Мне ответил Дима А."),
+        ("Сайт https://example.com.", "Сайт https://example.com."),
+        ("Первая строка\nВторая строка.", "Первая строка\nВторая строка."),
+        ("", ""), (".", ".")
+    ] {
+        check(TextSafety.dictationText(input, omitSingleSentencePeriod: true) == expected, "Single-sentence punctuation: " + input)
+        check(TextSafety.dictationText(input, omitSingleSentencePeriod: false) == input, "Disabled punctuation option preserves text")
+    }
+
+    for (input, expected) in [
+        ("Да.", "да"), ("Ок.", "ок"), ("Супер!", "супер!"),
+        ("Давай делаем.", "давай делаем"), ("Hello there.", "hello there"),
+        ("Как дела?", "как дела?"), ("Что?", "что?"), ("Да…", "да…"),
+        ("Давай это сделаем.", "Давай это сделаем."),
+        ("Привет. Пока.", "Привет. Пока."),
+        ("GitHub.", "GitHub"), ("Дима Аркатов.", "Дима Аркатов"),
+        ("Дима.", "Дима"), ("Димас.", "димас"), ("", "")
+    ] {
+        check(TextSafety.dictationText(input, omitSingleSentencePeriod: false, lowercaseShortPhrases: true, vocabulary: "GitHub\nДима Аркатов") == expected, "Short phrase option: " + input)
+        check(TextSafety.dictationText(input, omitSingleSentencePeriod: false) == input, "Disabled short phrase option preserves text")
+    }
+    check(TextSafety.dictationText("Давай делаем.", omitSingleSentencePeriod: true) == "Давай делаем", "Period option does not lowercase")
+    check(TextSafety.dictationText("Давай это сделаем.", omitSingleSentencePeriod: true, lowercaseShortPhrases: true) == "Давай это сделаем", "Independent options compose")
     check(TextSafety.useChat(mode: "auto", bundleID: "ru.keepcoder.Telegram"), "Telegram auto")
     check(!TextSafety.useChat(mode: "auto", bundleID: "com.apple.TextEdit"), "ordinary editor unchanged")
     check(!TextSafety.useChat(mode: "off", bundleID: "ru.keepcoder.Telegram"), "chat disabled")

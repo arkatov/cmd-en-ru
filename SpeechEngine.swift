@@ -119,6 +119,46 @@ final class LocalEditor: @unchecked Sendable {
 }
 
 enum TextSafety {
+    static func dictationText(_ text: String, omitSingleSentencePeriod: Bool, lowercaseShortPhrases: Bool = false, vocabulary: String = "") -> String {
+        guard omitSingleSentencePeriod || lowercaseShortPhrases else { return text }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sentences = 0
+        value.enumerateSubstrings(in: value.startIndex..<value.endIndex, options: .bySentences) { _, _, _, stop in
+            sentences += 1
+            if sentences > 1 { stop = true }
+        }
+        guard sentences == 1 else { return text }
+        let words = try! NSRegularExpression(pattern: #"[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*"#)
+        let matches = words.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        let short = lowercaseShortPhrases && (1...2).contains(matches.count) && value.contains(where: { $0.isLetter })
+        var result = text
+        if short, let match = matches.first, let range = Range(match.range, in: text) {
+            let firstWord = String(text[range])
+            // Dictionary names/terms protect their first word, including when a
+            // longer entry (e.g. Дима Аркатов) is dictated only in part.
+            let exception = vocabulary.split(whereSeparator: { $0.isNewline }).contains { entry in
+                let line = String(entry)
+                guard let term = words.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                      let r = Range(term.range, in: line) else { return false }
+                return String(line[r]).caseInsensitiveCompare(firstWord) == .orderedSame
+            }
+            if !exception, let first = result[range].first, first.isLetter {
+                result.replaceSubrange(range.lowerBound...range.lowerBound, with: String(first).lowercased())
+            }
+        }
+        guard omitSingleSentencePeriod || short,
+              let end = result.lastIndex(where: { !$0.isWhitespace }), result[end] == "." else { return result }
+        let trimmed = String(result[...end]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.hasSuffix(".."), trimmed.contains(where: { $0.isLetter }) else { return result }
+        let last = trimmed.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? ""
+        // A trailing dot can belong to a literal, abbreviation or initial.
+        let abbreviations: Set<String> = ["г.", "гг.", "ул.", "д.", "кв.", "стр.", "руб.", "др.", "т.д.", "т.п.", "etc.", "mr.", "mrs.", "dr."]
+        guard !last.contains("://"), !last.contains("@"),
+              last.range(of: #"^\p{L}\.$"#, options: .regularExpression) == nil,
+              !abbreviations.contains(last.lowercased()) else { return result }
+        result.remove(at: end)
+        return result
+    }
     static func protected(_ text: String) -> [String] {
         let regex = try! NSRegularExpression(pattern: #"https?://[^\s]+|[\w.+-]+@[\w.-]+\.[A-Za-z]+|\d+(?:[.,:/-]\d+)*"#)
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
