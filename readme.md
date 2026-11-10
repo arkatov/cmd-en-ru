@@ -46,6 +46,8 @@ correction can still make mistakes; review important names and numbers.
 
 Enable **System Settings → Privacy & Security → Input Monitoring** for layout switching. The caret indicator also requires **Accessibility**.
 
+If a Save As field restores another layout even with CMD En-Ru quit, check **System Settings → Keyboard → Text Input → Edit… → Automatically switch to a document’s input source**. Turn it off if you want one shared input source across windows. This is a macOS preference; the app does not change it automatically.
+
 The app does not keep a keystroke log. Optional layout correction reads at most 64 UTF-16 units before the caret during typing; manual conversion reads the selection, or all text in the focused field when nothing is selected (up to 32768 UTF-16 units). If a web editor does not support range reads, the focused field (up to 32768 UTF-16 units) is read transiently to extract that range. This text is processed locally, without history or upload. Accessibility locates the selection and caret and inserts dictated text into the verified target. Dictation requests **Microphone** access on first use. Audio is held in memory and is not uploaded or saved. There is no persistent transcript history; the last transcript remains in memory for repeat insertion until quit. Dictionary entries and preferences are stored locally. About does not require Desktop access. Clicking the author's email opens your email app.
 
 Some editors do not expose caret coordinates: the indicator may be unavailable or follow with a delay. Secure Input may prevent switching and indicator updates. The app does not recolor the system caret.
@@ -177,6 +179,8 @@ Press 🌐 key to → Do Nothing**. Используется системный 
 ### Разрешения и приватность
 
 Для переключения раскладки включите приложение в **System Settings → Privacy & Security → Input Monitoring**. Для точки возле курсора также требуется **Accessibility**.
+
+Если поле Save As возвращает другую раскладку даже при закрытом CMD En-Ru, проверьте **System Settings → Keyboard → Text Input → Edit… → Automatically switch to a document’s input source**. Выключите эту опцию, если нужна единая раскладка для всех окон. Это настройка macOS; приложение не меняет её автоматически.
 
 Приложение не ведёт журнал нажатий. При включённом исправлении раскладки во время набора читается до 64 единиц UTF-16 перед курсором; ручное преобразование читает выделение, а без него — весь текст активного поля (до 32768 единиц UTF-16). Если веб-редактор не поддерживает чтение диапазона, текст текущего поля (до 32768 единиц UTF-16) кратковременно читается для извлечения нужного фрагмента. Обработка локальная, без истории и отправки текста. Accessibility используется для определения позиции выделения и курсора и вставки диктовки в проверенное поле. При первой записи запрашивается **Microphone**. Аудио хранится в памяти, не записывается на диск и никуда не отправляется. Постоянной истории расшифровок нет; последний текст остаётся в памяти для повторной вставки до выхода. Словарь и настройки сохраняются локально. Для About доступ к Desktop не требуется. Нажатие на адрес автора открывает почтовое приложение.
 
