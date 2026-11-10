@@ -63,10 +63,13 @@ struct InsertionTarget {
         guard let now = Self.capture(), now.pid == pid, CFEqual(element, now.element), (!compareSelection || Self.sameSelection(range, now.range)) else { return false }
         return Self.sameSelection(window, now.window)
     }
+    static func prefersClipboard(bundleID: String) -> Bool {
+        ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.openai.codex"].contains(bundleID)
+    }
     @MainActor func insert(_ text: String) -> Bool {
         guard !text.isEmpty, stillFocused() else { return false }
-        if ["com.apple.Safari", "com.apple.SafariTechnologyPreview"].contains(bundleID) {
-            // Paste follows WebKit's normal editing path, including DOM input events.
+        if Self.prefersClipboard(bundleID: bundleID) {
+            // Paste follows the web editor's normal path, including DOM input events.
             // AX setters may report success without updating a web editor's state.
             return ClipboardPaste.insert(text, into: self)
         }
