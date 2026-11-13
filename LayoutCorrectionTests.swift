@@ -123,6 +123,9 @@ import Cocoa
     check(chunks.map { String(decoding: $0, as: UTF16.self) }.joined() == original, "Surrogate pairs preserved")
     check(InsertionTarget.prefersClipboard(bundleID: "com.openai.codex"), "Codex must use the editor paste path")
     check(InsertionTarget.prefersClipboard(bundleID: "com.apple.Safari"), "Safari paste regression")
+    for bundleID in ["ru.keepcoder.Telegram", "org.telegram.desktop", "com.tdesktop.Telegram"] {
+        check(InsertionTarget.prefersClipboard(bundleID: bundleID), "Telegram uses the editor paste path")
+    }
     check(!InsertionTarget.prefersClipboard(bundleID: "com.apple.TextEdit"), "Native editors retain native insertion")
     check(InsertionTarget.sameSelection(nil, nil), "WebKit optional selection")
     check(!InsertionTarget.editableRole("AXButton", explicitlyEditable: false), "Noneditable targets excluded")

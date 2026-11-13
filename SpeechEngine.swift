@@ -178,8 +178,11 @@ enum TextSafety {
         }
         return value
     }
+    static func isTelegram(_ bundleID: String) -> Bool {
+        ["ru.keepcoder.Telegram", "org.telegram.desktop", "com.tdesktop.Telegram"].contains(bundleID)
+    }
     static func useChat(mode: String, bundleID: String) -> Bool {
-        mode == "on" || (mode == "auto" && ["ru.keepcoder.Telegram", "org.telegram.desktop", "com.tdesktop.Telegram"].contains(bundleID))
+        mode == "on" || (mode == "auto" && isTelegram(bundleID))
     }
     private static func similar(_ a: String, _ b: String) -> Bool {
         func normalized(_ text: String) -> [UInt16] {

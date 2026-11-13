@@ -88,6 +88,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.4.2
+
+Recover from recognition timeouts and interruptions so the next dictation can start without restarting the app. Use Telegram’s normal paste action to insert dictated text.
+
 #### v1.4.1
 
 Added the optional **Omit period for one sentence** switch in Dictation, off by default. It removes a final period only for a single sentence, preserving multi-sentence punctuation, question/exclamation marks, ellipses, numbers, URLs and initials. Chat mode retains its own punctuation rules. A separate **Lowercase short phrases** option formats 1–2 words with a lowercase start and no final period, while preserving dictionary names, question and exclamation marks. Both options are off by default.
@@ -227,6 +231,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.4.2
+
+При зависании или прерывании распознавания можно начать новую диктовку без перезапуска приложения. В Telegram диктовка использует обычную команду вставки.
 
 #### v1.4.1
 

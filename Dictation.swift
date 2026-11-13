@@ -88,7 +88,8 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
     @Published var lastTranscript = ""
     var enabled: Bool { UserDefaults.standard.bool(forKey: "dictationEnabled") }
     var showSettings: (() -> Void)?
-    private let engine = SpeechEngine()
+    private var engine = SpeechEngine()
+    private var recognitionTimeout: Task<Void, Never>?
     private let microphone = MicrophoneCapture()
     private var editor: LocalEditor?
     private var work: Task<Void, Never>?
@@ -196,7 +197,8 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
             do {
                 try microphone.start(); began = Date(); seconds = 0; phase = .recording
                 NSLog("Dictation diagnostic: recording started")
-                Task { try? await engine.prepare() }
+                let recordingEngine = engine
+                Task { try? await recordingEngine.prepare() }
                 scheduleUnload()
                 timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                     Task { @MainActor in self?.tick() }
@@ -222,10 +224,28 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         let omitPeriod = UserDefaults.standard.bool(forKey: "omitSingleSentencePeriod")
         let lowercaseShort = UserDefaults.standard.bool(forKey: "lowercaseShortDictation")
         let vocabulary = UserDefaults.standard.string(forKey: "dictationVocabulary") ?? ""
+        let recognitionEngine = engine
+        // Allow extra time for long recordings, including cold model loading.
+        let timeout = max(45, samples.count / 16_000 + 30)
+        recognitionTimeout = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: UInt64(timeout) * 1_000_000_000) }
+            catch { return }
+            guard let self, self.generation == id, self.phase == .transcribing else { return }
+            self.cancel(reason: "recognition timeout")
+            let l = UILanguage.shared
+            self.fail(l.text("Recognition timed out. Try dictating again.", "Распознавание не завершилось вовремя. Попробуйте ещё раз."))
+        }
         work = Task {
+            defer {
+                if generation == id {
+                    recognitionTimeout?.cancel()
+                    recognitionTimeout = nil
+                }
+            }
             do {
-                let (text, language) = try await engine.transcribe(samples, language: language == "auto" ? nil : language)
+                let (text, language) = try await recognitionEngine.transcribe(samples, language: language == "auto" ? nil : language)
                 guard generation == id, !Task.isCancelled else { return }
+                recognitionTimeout?.cancel()
                 guard !text.isEmpty else { phase = .idle; return }
                 original = text; detectedLanguage = language.uppercased(); var final = text
                 if cleanup {
@@ -240,7 +260,12 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
                 result = final; lastTranscript = final
                 if target?.insert(final) == true { phase = .idle } else { phase = .result; panel?.showResult() }
                 scheduleUnload()
-            } catch is CancellationError { } catch {
+            } catch is CancellationError {
+                guard generation == id, !Task.isCancelled else { return }
+                cancel(reason: "recognition interrupted")
+                let l = UILanguage.shared
+                fail(l.text("Dictation was interrupted. Try again.", "Диктовка прервалась. Попробуйте ещё раз."))
+            } catch {
                 guard generation == id, !Task.isCancelled else { return }
                 message = error.localizedDescription
                 if !original.isEmpty { result = TextSafety.dictationText(original, omitSingleSentencePeriod: omitPeriod, lowercaseShortPhrases: lowercaseShort, vocabulary: vocabulary); lastTranscript = result; phase = .result; panel?.showResult() }
@@ -259,6 +284,9 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
     }
     func cancel(reason: String = "request") {
         if busy { NSLog("Dictation diagnostic: cancel, reason=\(reason), phase=\(phase)") }
+        if phase == .transcribing { engine = SpeechEngine() }
+        recognitionTimeout?.cancel()
+        recognitionTimeout = nil
         generation = UUID(); work?.cancel(); holdDelay?.cancel(); editor?.cancel(); editor = nil
         timer?.invalidate(); timer = nil; _ = microphone.stop(); level = 0; holding = false; handsFree = false
         phase = .idle; result = ""; original = ""; message = ""; panel?.dismissResult()
