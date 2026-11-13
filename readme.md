@@ -290,3 +290,9 @@ Dima Arkatov / Дима Аркатов · [dima@arkatov.com](mailto:dima@arkatov
 Creates `dist/CMD-En-Ru-v{version}-macOS-arm64.dmg` with a Finder background and Applications shortcut. Build-only Python tools are pinned in `packaging/requirements.txt` and installed into the isolated `.local/dmg-tools` environment. They are not bundled with the app.
 
 Создаёт DMG с фоном Finder и ссылкой на Applications. Python-инструменты используются только при сборке образа, устанавливаются в изолированное `.local/dmg-tools` и не входят в приложение. Образ сохраняется в `dist/`, временные копии — только во временной папке системы и удаляются после сборки.
+
+## BB GitHub Issues plugin / Плагин BB GitHub Issues
+
+The separate [GitHub Issues v0.1.0 plugin](plugins/bb-plugin-github-issues/README.md) adds an issue list, status filters and issue details to BB. It uses GitHub CLI authentication and does not require rebuilding the macOS utility.
+
+Отдельный [плагин GitHub Issues v0.1.0](plugins/bb-plugin-github-issues/README.md) добавляет в BB список задач, фильтр статусов и просмотр описания. Использует авторизацию GitHub CLI; сборка приложения macOS для него не требуется.
