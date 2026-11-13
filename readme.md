@@ -88,6 +88,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.4.3
+
+Route dictated paste through the macOS keyboard session for focused editable fields, including browser editors.
+
 #### v1.4.2
 
 Recover from recognition timeouts and interruptions so the next dictation can start without restarting the app. Use Telegram’s normal paste action to insert dictated text.
@@ -231,6 +235,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.4.3
+
+Вставка диктовки в активное поле, включая браузеры, использует обычный маршрут клавиатуры macOS.
 
 #### v1.4.2
 

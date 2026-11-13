@@ -63,15 +63,12 @@ struct InsertionTarget {
         guard let now = Self.capture(), now.pid == pid, CFEqual(element, now.element), (!compareSelection || Self.sameSelection(range, now.range)) else { return false }
         return Self.sameSelection(window, now.window)
     }
-    static func prefersClipboard(bundleID: String) -> Bool {
-        TextSafety.isTelegram(bundleID) || ["com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.openai.codex"].contains(bundleID)
-    }
     @MainActor func insert(_ text: String) -> Bool {
         guard !text.isEmpty, stillFocused() else { return false }
-        if Self.prefersClipboard(bundleID: bundleID) {
-            // Use the editor’s normal paste action so its text state updates.
-            return ClipboardPaste.insert(text, into: self)
-        }
+        // Dictation uses the normal keyboard route in every editor, including
+        // browser fields hosted outside the browser’s main process.
+        if ClipboardPaste.insert(text, into: self, throughSession: true) { return true }
+        guard stillFocused() else { return false }
         var settable: DarwinBoolean = false
         if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue,
            AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success { return true }
@@ -124,10 +121,10 @@ struct PasteboardSnapshot {
         guard let (snapshot,count,job) = pending else { return }
         pending = nil; job.cancel(); snapshot.restore(.general, ifChangeCount: count)
     }
-    static func insert(_ text: String, into target: InsertionTarget, expectedSelection: String? = nil) -> Bool {
+    static func insert(_ text: String, into target: InsertionTarget, expectedSelection: String? = nil, throughSession: Bool = false) -> Bool {
         restorePending()
         let board = NSPasteboard.general
-        guard let snapshot = PasteboardSnapshot(board), target.stillFocused(),
+        guard CGPreflightPostEventAccess(), let snapshot = PasteboardSnapshot(board), target.stillFocused(),
               let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
               let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else { return false }
         let item = NSPasteboardItem(); item.setString(text, forType: .string)
@@ -140,7 +137,12 @@ struct PasteboardSnapshot {
             snapshot.restore(board, ifChangeCount: count); return false
         }
         down.flags = .maskCommand; up.flags = .maskCommand
-        down.postToPid(target.pid); up.postToPid(target.pid)
+        if throughSession {
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
+        } else {
+            down.postToPid(target.pid); up.postToPid(target.pid)
+        }
         let job = DispatchWorkItem { MainActor.assumeIsolated { restorePending() } }
         pending = (snapshot,count,job)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: job)
