@@ -88,6 +88,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 
 ### Versions
 
+#### v1.4.4
+
+The floating dictation bar hides during fullscreen viewing and returns on the desktop.
+
 #### v1.4.3
 
 Route dictated paste through the macOS keyboard session for focused editable fields, including browser editors.
@@ -235,6 +239,10 @@ python3 verify-copy.py 'CMD En-Ru.app' '/Applications/CMD En-Ru.app'
 ```
 
 ### Версии
+
+#### v1.4.4
+
+Плавающая панель диктовки скрывается при полноэкранном просмотре и возвращается на рабочем столе.
 
 #### v1.4.3
 

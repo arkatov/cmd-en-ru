@@ -122,7 +122,7 @@ enum DictationPhase: Equatable { case idle, preparing, recording, transcribing, 
         panel = DictationPanel(controller: self); updatePanel()
         refreshPermissions()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { self.refreshPermissions() }
+            MainActor.assumeIsolated { self.refreshPermissions(); self.updatePanel() }
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { ClipboardPaste.restorePending(); self.cancel() }

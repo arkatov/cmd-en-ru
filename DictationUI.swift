@@ -391,17 +391,37 @@ struct SettingsShell: View {
     init(controller: DictationController) {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 62), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone]; panel.hidesOnDeactivate = false
         panel.contentView = NSHostingView(rootView: RecordingBar(controller: controller))
         resultPanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 290), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         resultPanel.title = "CMD En-Ru"; resultPanel.isReleasedWhenClosed = false; resultPanel.level = .floating
         resultPanel.contentView = NSHostingView(rootView: DictationResult(controller: controller))
     }
     func updateVisibility(_ visible: Bool) {
-        if visible, let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.midX - 140, y: frame.minY + 8)); panel.orderFrontRegardless()
-        } else { panel.orderOut(nil) }
+        guard visible, let screen = NSScreen.main, !foregroundCovers(screen) else {
+            if panel.isVisible { panel.orderOut(nil) }
+            return
+        }
+        let frame = screen.visibleFrame
+        let origin = NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + 8)
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    // Some video players cover the display without creating a fullscreen Space.
+    private func foregroundCovers(_ screen: NSScreen) -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+        let bounds = CGDisplayBounds(display.uint32Value).insetBy(dx: 1, dy: 1)
+        return windows.contains { window in
+            guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
+                  window[kCGWindowLayer as String] as? Int == 0,
+                  let dictionary = window[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: dictionary as CFDictionary) else { return false }
+            return frame.contains(bounds)
+        }
     }
     func dismissResult() { resultPanel.orderOut(nil) }
     func showResult() { resultPanel.center(); resultPanel.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
