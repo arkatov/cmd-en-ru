@@ -1,24 +1,2 @@
 .DS_Store
-Icon?
-
-# Generated icon sizes; recreated from Assets/AppIcon.png.
-Assets/AppIcon.iconset/
-
-# Local/private files and build backups.
-.local/
-.env
-.env.*
-*.pem
-*.key
-*.p12
-*.pfx
-*.zip
-*.bundle
-
-# Generated disk images.
 dist/
-*.dmg
-
-# Swift and native inference build caches.
-.build/
-.swiftpm/

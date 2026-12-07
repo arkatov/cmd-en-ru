@@ -2,29 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDisplayName</key>
-	<string>CMD En-Ru</string>
 	<key>CFBundleExecutable</key>
-	<string>CMD En-Ru</string>
+	<string>CmdLayout</string>
 	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
+	<string>AppIcon.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.cmdlayout.app</string>
+	<string>local.cmdlayout.switcher</string>
 	<key>CFBundleName</key>
-	<string>CMD En-Ru</string>
+	<string>CMD En-Ru Light</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.4.4</string>
+	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>16</string>
+	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Record speech for local dictation. Audio is processed on this Mac and is not uploaded.</string>
+	<string>10.15</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSInputMonitoringUsageDescription</key>
-	<string>Переключение раскладки одиночным нажатием левого или правого Command.</string>
 </dict>
 </plist>

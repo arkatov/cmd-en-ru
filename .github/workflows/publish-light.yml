@@ -1,0 +1,32 @@
+name: Publish Light v1.0
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-light.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build-dmg.sh
+      - name: Publish Light and remove superseded releases and tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=light-v1.0
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" dist/CMD-En-Ru-Light-v1.0-macOS-universal.dmg dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --latest --title 'CMD En-Ru Light v1.0' \
+              --notes 'Переключение раскладки одиночным нажатием Command. Левый ⌘ выбирает EN, правый ⌘ — RU. Универсальный DMG для Intel и Apple Silicon.'
+          fi
+          for old in v1.0 v1.1 v1.2 v1.3.3 v1.3.4 v1.3.5 v1.4.0 v1.4.1 v1.4.4; do
+            if gh release view "$old" >/dev/null 2>&1; then
+              gh release delete "$old" --yes
+            fi
+            if git ls-remote --exit-code origin "refs/tags/$old" >/dev/null; then
+              git push origin ":refs/tags/$old"
+            fi
+          done
