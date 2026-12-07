@@ -7,8 +7,10 @@ version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.pli
 dmg="CMD-En-Ru-Light-v${version}-macOS-universal.dmg"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-ditto 'dist/CMD En-Ru Light.app' "$stage/CMD En-Ru Light.app"
-ln -s /Applications "$stage/Applications"
-hdiutil create -ov -format UDZO -volname 'CMD En-Ru Light' -srcfolder "$stage" "dist/$dmg"
+mkdir "$stage/payload"
+ditto 'dist/CMD En-Ru Light.app' "$stage/payload/CMD En-Ru Light.app"
+ln -s /Applications "$stage/payload/Applications"
+hdiutil makehybrid -hfs -hfs-volume-name 'CMD En-Ru Light' -o "$stage/Light.dmg" "$stage/payload"
+hdiutil convert "$stage/Light.dmg" -ov -format UDZO -o "dist/$dmg"
 hdiutil verify "dist/$dmg"
 (cd dist && shasum -a 256 "$dmg" > SHA256SUMS.txt)
