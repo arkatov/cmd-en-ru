@@ -3,7 +3,7 @@
   <h1>CMD En-Ru Light</h1>
   <p><strong>Две раскладки. Две клавиши.</strong></p>
   <p>Левый Command — английская раскладка. Правый — русская.</p>
-  <p><a href="https://github.com/arkatov/cmd-en-ru/releases/latest">Скачать для macOS</a> · v1.0</p>
+  <p><a href="https://github.com/arkatov/cmd-en-ru/releases/latest">Скачать для macOS</a> · v1.0.1</p>
 </div>
 
 ![Левый Command включает английскую раскладку, правый — русскую.](Assets/Keyboard.png)

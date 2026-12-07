@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
     steps:
@@ -34,10 +34,20 @@ jobs:
           test -s "$work/mount/.DS_Store"
           test -s "$work/mount/.background/background.png"
           test "$(readlink "$work/mount/Applications")" = /Applications
-          codesign --verify --strict "$work/mount/CMD En-Ru Light.app"
+          app="$work/mount/CMD En-Ru Light.app"
+          test -s "$app/Contents/Resources/Assets.car"
+          test -s "$app/Contents/Resources/AppIcon.icns"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconName' "$app/Contents/Info.plist")" = AppIcon
+          codesign --verify --strict "$app"
           archs=$(lipo -archs "$work/mount/CMD En-Ru Light.app/Contents/MacOS/CmdLayout")
           [[ " $archs " == *' arm64 '* && " $archs " == *' x86_64 '* ]]
           hdiutil detach "$work/mount" -quiet
           (cd dist && shasum -c SHA256SUMS.txt)
-          gh release upload "$tag" "dist/$dmg" dist/SHA256SUMS.txt --clobber
-          gh release edit "$tag" --notes 'Левый Command включает английскую раскладку, правый — русскую. Откройте универсальный DMG и перетащите CMD En-Ru Light в Applications. Сборка поддерживает Intel и Apple Silicon.'
+          notes='Обновили иконку приложения для macOS Tahoe, уменьшили значок ⌘ в строке меню и обновили окно установки. Универсальный DMG поддерживает Intel и Apple Silicon.'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "dist/$dmg" dist/SHA256SUMS.txt --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            gh release create "$tag" "dist/$dmg" dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --title "CMD En-Ru Light v${version}" --notes "$notes"
+          fi
