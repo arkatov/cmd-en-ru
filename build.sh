@@ -16,7 +16,7 @@ if xcrun --find actool >/dev/null 2>&1; then
     xcrun actool packaging/AppIcon.icon --compile "$icon_build" --platform macosx --target-device mac \
         --minimum-deployment-target 26.0 --app-icon AppIcon \
         --output-partial-info-plist "$icon_build/Info.plist" --errors --warnings
-    cp "$icon_build/Assets.car" "$app/Contents/Resources/Assets.car"
+    cp "$icon_build/Assets.car" "$icon_build/AppIcon.icns" "$app/Contents/Resources/"
     /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string AppIcon' "$app/Contents/Info.plist"
 else
     rm -f "$app/Contents/Resources/Assets.car"

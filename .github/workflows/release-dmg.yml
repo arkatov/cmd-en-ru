@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/release-dmg.yml
+      - build.sh
       - build-dmg.sh
       - packaging/**
 permissions:
