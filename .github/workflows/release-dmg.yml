@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: release-dmg-light
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   package:
     runs-on: macos-15
