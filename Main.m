@@ -147,7 +147,7 @@ int main(int argc, const char *argv[]) {
         NSString *iconPath = [[NSBundle mainBundle] pathForResource:@"MenuBarIcon" ofType:@"png"];
         NSImage *icon = iconPath ? [[NSImage alloc] initWithContentsOfFile:iconPath] : nil;
         if (icon) {
-            icon.size = NSMakeSize(18, 18);
+            icon.size = NSMakeSize(13, 13);
             icon.template = YES;
             item.button.image = icon;
         } else {
