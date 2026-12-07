@@ -1,0 +1,42 @@
+name: Build and publish the Light DMG
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-dmg.yml
+permissions:
+  contents: read
+concurrency:
+  group: release-dmg-light
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: ./build-dmg.sh
+      - name: Verify the final image and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+          dmg="CMD-En-Ru-Light-v${version}-macOS-universal.dmg"
+          tag="light-v${version}"
+          work=$(mktemp -d)
+          trap 'hdiutil detach "$work/mount" -quiet || true; rm -rf "$work"' EXIT
+          hdiutil attach "dist/$dmg" -mountpoint "$work/mount" -nobrowse -readonly -quiet
+          test -s "$work/mount/.DS_Store"
+          test -s "$work/mount/.background/background.png"
+          test "$(readlink "$work/mount/Applications")" = /Applications
+          codesign --verify --strict "$work/mount/CMD En-Ru Light.app"
+          archs=$(lipo -archs "$work/mount/CMD En-Ru Light.app/Contents/MacOS/CmdLayout")
+          [[ " $archs " == *' arm64 '* && " $archs " == *' x86_64 '* ]]
+          hdiutil detach "$work/mount" -quiet
+          (cd dist && shasum -c SHA256SUMS.txt)
+          gh release upload "$tag" "dist/$dmg" dist/SHA256SUMS.txt --clobber
