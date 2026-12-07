@@ -1,27 +1,27 @@
 <div align="center">
-  <img src="Assets/ReadmeIcon.png" width="104" height="104" alt="CMD En-Ru Light app icon">
+  <img src="Assets/ReadmeIcon.png" width="104" height="104" alt="Иконка CMD En-Ru Light">
   <h1>CMD En-Ru Light</h1>
-  <p><strong>Two languages. Two keys.</strong></p>
-  <p>Left Command for English. Right Command for Russian.</p>
-  <p><a href="https://github.com/arkatov/cmd-en-ru/releases">Download for macOS</a> · v1.0</p>
+  <p><strong>Две раскладки. Две клавиши.</strong></p>
+  <p>Левый Command — английская раскладка. Правый — русская.</p>
+  <p><a href="https://github.com/arkatov/cmd-en-ru/releases/latest">Скачать для macOS</a> · v1.0</p>
 </div>
 
-![Left Command switches to English. Right Command switches to Russian.](Assets/Keyboard.jpg)
+![Левый Command включает английскую раскладку, правый — русскую.](Assets/Keyboard.jpg)
 
-Tap and release either Command key to switch input sources. Your usual Command shortcuts work as before. The menu bar icon opens a menu with the current switching status.
+Чтобы переключить раскладку, нажмите и отпустите нужную клавишу Command. Сочетания с Command работают как обычно. Статус переключения доступен в меню приложения.
 
-## Install
+## Установка
 
-1. Download the universal DMG from Releases and drag the app into **Applications**.
-2. Add English and Russian in **System Settings → Keyboard → Text Input → Edit**.
-3. Open the app and allow **Input Monitoring** in **System Settings → Privacy & Security**, then restart the app.
+1. Скачайте универсальный DMG, откройте его и перетащите приложение в **Applications**.
+2. Добавьте английскую и русскую раскладки в **System Settings → Keyboard → Text Input → Edit**.
+3. Откройте приложение, разрешите **Input Monitoring** в **System Settings → Privacy & Security** и перезапустите приложение.
 
-Supports Intel Macs running macOS 10.15 or later and Apple Silicon Macs running macOS 11 or later. The app is ad hoc signed.
+Поддерживаются Mac с Intel на macOS 10.15 или новее и Mac с Apple Silicon на macOS 11 или новее. Приложение подписано ad hoc.
 
-## Build from source
+## Сборка из исходников
 
-On a Mac with Xcode Command Line Tools, run `./build.sh` to build the app, verify its signature, and run the gesture self-test. Run `./build-dmg.sh` to generate the universal DMG and its SHA-256 checksum in `dist/`.
+На Mac с Xcode Command Line Tools запустите `./build.sh`. Скрипт собирает приложение, проверяет подпись и запускает встроенный тест. Команда `./build-dmg.sh` создаёт установочный образ и файл контрольной суммы SHA-256 в `dist/`.
 
-## Author
+## Автор
 
 [Dima Arkatov](https://github.com/arkatov)

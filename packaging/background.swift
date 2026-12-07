@@ -27,7 +27,7 @@ canvas.move(to: CGPoint(x: 331, y: 234))
 canvas.addLines(between: [CGPoint(x: 331, y: 234), CGPoint(x: 350, y: 215), CGPoint(x: 331, y: 196)])
 canvas.strokePath()
 
-let instruction = "Drag to Applications · Перетащите в Applications"
+let instruction = "Перетащите приложение в Applications"
 let font = CTFontCreateWithName("Helvetica" as CFString, 14, nil)
 let line = CTLineCreateWithAttributedString(NSAttributedString(string: instruction, attributes: [
     NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
