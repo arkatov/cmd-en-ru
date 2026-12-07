@@ -21,3 +21,7 @@ Supports Intel Macs running macOS 10.15 or later and Apple Silicon Macs running 
 ## Build from source
 
 On a Mac with Xcode Command Line Tools, run `./build.sh` to build the app, verify its signature, and run the gesture self-test. Run `./build-dmg.sh` to generate the universal DMG and its SHA-256 checksum in `dist/`.
+
+## Author
+
+[Dima Arkatov](https://github.com/arkatov)
