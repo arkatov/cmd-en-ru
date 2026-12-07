@@ -1,5 +1,4 @@
 import CoreGraphics
-import CoreText
 import Foundation
 import ImageIO
 
@@ -18,23 +17,7 @@ let bottom = CGColor(red: 0.99, green: 0.99, blue: 1, alpha: 1)
 let gradient = CGGradient(colorsSpace: rgb, colors: [bottom, top] as CFArray, locations: [0, 1])!
 canvas.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: height), options: [])
 
-let titleColor = CGColor(red: 0.10, green: 0.14, blue: 0.22, alpha: 1)
-let textColor = CGColor(red: 0.28, green: 0.34, blue: 0.44, alpha: 1)
 let arrowColor = CGColor(red: 0.20, green: 0.36, blue: 0.62, alpha: 1)
-
-func drawCentered(_ text: String, font name: String, size: CGFloat, baseline: CGFloat, color: CGColor) {
-    let font = CTFontCreateWithName(name as CFString, size, nil)
-    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
-        NSAttributedString.Key(rawValue: kCTFontAttributeName as String): font,
-        NSAttributedString.Key(rawValue: kCTForegroundColorAttributeName as String): color
-    ]))
-    let textWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
-    canvas.textPosition = CGPoint(x: (Double(width) - textWidth) / 2, y: baseline)
-    CTLineDraw(line, canvas)
-}
-
-drawCentered("Установка CMD En-Ru Light", font: "Helvetica-Bold", size: 25, baseline: 328, color: titleColor)
-drawCentered("Перетащите приложение в Applications", font: "Helvetica", size: 15, baseline: 301, color: textColor)
 
 let arrowY = CGFloat(height - 200)
 canvas.setStrokeColor(arrowColor)

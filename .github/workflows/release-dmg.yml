@@ -49,7 +49,7 @@ jobs:
           [[ " $archs " == *' arm64 '* && " $archs " == *' x86_64 '* ]]
           hdiutil detach "$work/mount" -quiet
           (cd dist && shasum -c SHA256SUMS.txt)
-          notes='Обновили иконку приложения для macOS Tahoe, уменьшили значок ⌘ в строке меню и повысили чёткость текста и стрелки в окне установки на Retina. Универсальный DMG поддерживает Intel и Apple Silicon.'
+          notes='Обновили иконку приложения для macOS Tahoe, уменьшили значок ⌘ в строке меню и упростили окно установки. Универсальный DMG поддерживает Intel и Apple Silicon.'
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "dist/$dmg" dist/SHA256SUMS.txt --clobber
             gh release edit "$tag" --notes "$notes"
