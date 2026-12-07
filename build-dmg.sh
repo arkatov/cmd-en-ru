@@ -7,9 +7,9 @@ version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.pli
 volume="CMD En-Ru Light v${version}"
 dmg="CMD-En-Ru-Light-v${version}-macOS-universal.dmg"
 stage=$(mktemp -d)
-mounted=false
+mount=
 cleanup() {
-    if $mounted; then hdiutil detach "$stage/mount" -quiet || return; fi
+    if [ -n "$mount" ]; then hdiutil detach "$mount" -quiet || return; fi
     rm -rf "$stage"
 }
 trap cleanup EXIT
@@ -27,13 +27,21 @@ ditto 'dist/CMD En-Ru Light.app' "$stage/payload/CMD En-Ru Light.app"
 ln -s /Applications "$stage/payload/Applications"
 
 hdiutil create -quiet -volname "$volume" -fs HFS+ -srcfolder "$stage/payload" -format UDRW "$stage/writable.dmg"
-hdiutil attach "$stage/writable.dmg" -mountpoint "$stage/mount" -nobrowse -quiet
-mounted=true
-"$python" packaging/layout.py "$stage/mount"
-codesign --verify --strict "$stage/mount/CMD En-Ru Light.app"
-test "$(readlink "$stage/mount/Applications")" = /Applications
-hdiutil detach "$stage/mount" -quiet
-mounted=false
+# Finder's background alias needs a volume-relative path. Mount under
+# /Volumes so mac_alias identifies the volume root when creating the alias.
+hdiutil attach "$stage/writable.dmg" -nobrowse -plist > "$stage/attach.plist"
+mount=$("$python" -c '
+import plistlib
+import sys
+with open(sys.argv[1], "rb") as attach:
+    entities = plistlib.load(attach)["system-entities"]
+print(next(entity["mount-point"] for entity in entities if "mount-point" in entity))
+' "$stage/attach.plist")
+"$python" packaging/layout.py "$mount"
+codesign --verify --strict "$mount/CMD En-Ru Light.app"
+test "$(readlink "$mount/Applications")" = /Applications
+hdiutil detach "$mount" -quiet
+mount=
 hdiutil convert "$stage/writable.dmg" -format UDZO -o "dist/$dmg" -ov -quiet
 hdiutil verify "dist/$dmg"
 (cd dist && shasum -a 256 "$dmg" > SHA256SUMS.txt)
