@@ -3,8 +3,8 @@ import sys
 from ds_store import DSStore
 from mac_alias import Alias
 root = Path(sys.argv[1])
-background = Alias.for_file(str(root / '.background/background.png'))
-if background.target.posix_path != b'/.background/background.png':
+background = Alias.for_file(str(root / '.background/background.tiff'))
+if background.target.posix_path != b'/.background/background.tiff':
     raise ValueError(f'Background alias is not volume-relative: {background.target.posix_path!r}')
 with DSStore.open(str(root / '.DS_Store'), 'w+') as store:
     store['.']['bwsp'] = {'ShowStatusBar': False, 'ShowTabView': False, 'ShowToolbar': False, 'ShowPathbar': False, 'ShowSidebar': False, 'ContainerShowSidebar': False, 'PreviewPaneVisibility': False, 'SidebarWidth': 0, 'WindowBounds': '{{160, 160}, {640, 400}}'}

@@ -22,7 +22,10 @@ fi
 
 mkdir -p "$stage/payload/.background"
 swiftc -module-cache-path "$stage/swift-cache" packaging/background.swift -o "$stage/background"
-"$stage/background" "$stage/payload/.background/background.png"
+"$stage/background" "$stage/background.png" 1
+"$stage/background" "$stage/background@2x.png" 2
+tiffutil -cathidpicheck "$stage/background.png" "$stage/background@2x.png" \
+    -out "$stage/payload/.background/background.tiff"
 ditto 'dist/CMD En-Ru Light.app' "$stage/payload/CMD En-Ru Light.app"
 ln -s /Applications "$stage/payload/Applications"
 

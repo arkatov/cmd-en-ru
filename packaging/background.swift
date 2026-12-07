@@ -5,11 +5,13 @@ import ImageIO
 
 let width = 640
 let height = 400
+let scale = Int(CommandLine.arguments[2])!
 let rgb = CGColorSpaceCreateDeviceRGB()
 let canvas = CGContext(
-    data: nil, width: width, height: height, bitsPerComponent: 8,
+    data: nil, width: width * scale, height: height * scale, bitsPerComponent: 8,
     bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
 )!
+canvas.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
 
 let top = CGColor(red: 0.94, green: 0.96, blue: 1, alpha: 1)
 let bottom = CGColor(red: 0.99, green: 0.99, blue: 1, alpha: 1)
